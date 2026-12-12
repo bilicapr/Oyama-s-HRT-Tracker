@@ -279,7 +279,7 @@ const AppContent = () => {
 
 
     return (
-        <div className="relative h-screen w-full bg-[var(--color-m3-surface)] dark:bg-[var(--color-m3-dark-surface)] flex flex-col md:flex-row font-sans text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] select-none overflow-hidden transition-colors duration-300">
+        <div className="relative h-screen w-full bg-transparent flex flex-col md:flex-row font-sans text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] select-none overflow-hidden transition-colors duration-300">
             <FishSchool />
             <GlassStyles />
             <Sidebar
@@ -290,7 +290,7 @@ const AppContent = () => {
                 lang={lang}
                 t={t}
             />
-            <div className="relative z-10 flex-1 flex flex-col overflow-hidden w-full bg-[var(--color-m3-surface-dim)] dark:bg-transparent transition-colors duration-300">
+            <div className="relative z-10 flex-1 flex flex-col overflow-hidden w-full bg-transparent transition-colors duration-300">
 
                 <div
                     ref={mainScrollRef}
