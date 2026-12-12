@@ -1,47 +1,32 @@
-// --- Types & Enums ---
+import { Route, Ester, ExtraKey, type HRTMode } from './src/domain/types';
+import { CorePK, T_CorePK, isTestosteroneEster as isTestosterone, isUnmodelledDrug, isPlausibleBirthYear } from './src/domain/constants';
+import { resolveParams, getBioavailabilityMultiplier as bioavailability } from './src/domain/dispatch';
+import { PrecomputedEventModel, computeMaxLifetimeH } from './src/domain/shared/eventModel';
+import { convertToPgMl, convertToNgDl, isT_LabUnit } from './src/domain/labs';
+export { Route, Ester, ExtraKey, type HRTMode, isTestosterone, convertToPgMl, convertToNgDl, isT_LabUnit };
+export { getToE2Factor, SL_TIER_ORDER, SublingualTierParams } from './src/domain/constants';
 
-export enum Route {
-    injection = "injection",
-    patchApply = "patchApply",
-    patchRemove = "patchRemove",
-    gel = "gel",
-    oral = "oral",
-    sublingual = "sublingual"
-}
-
-export enum Ester {
-    E2 = "E2",
-    EB = "EB",
-    EV = "EV",
-    EC = "EC",
-    EN = "EN",
-    CPA = "CPA",
-    SPIRO = "SPIRO",
-    BICA = "BICA"
-}
-
-export enum ExtraKey {
-    concentrationMGmL = "concentrationMGmL",
-    areaCM2 = "areaCM2",
-    releaseRateUGPerDay = "releaseRateUGPerDay",
-    sublingualTheta = "sublingualTheta",
-    sublingualTier = "sublingualTier",
-    gelSite = "gelSite"
-}
-
-enum GelSite {
-    arm = "arm",
-    thigh = "thigh",
-    scrotal = "scrotal"
-}
-
-const GEL_SITE_ORDER = ["arm", "thigh", "scrotal"] as const;
-
-const GelSiteParams = {
-    [GelSite.arm]: 0.05,
-    [GelSite.thigh]: 0.05,
-    [GelSite.scrotal]: 0.40
+const formulary: Record<HRTMode, Partial<Record<Route, Ester[]>>> = {
+    transfem: {
+        injection: [Ester.EB, Ester.EV, Ester.EC, Ester.EN, Ester.EU, Ester.LEUP, Ester.TRIP],
+        oral: [Ester.E2, Ester.EV, Ester.CPA, Ester.SPIRO, Ester.BICA, Ester.MPA, Ester.RLX],
+        sublingual: [Ester.E2, Ester.EV], gel: [Ester.E2], patchApply: [Ester.E2], patchRemove: [Ester.E2],
+    },
+    transmasc: {
+        injection: [Ester.TC, Ester.TE, Ester.TU], sc: [Ester.TC, Ester.TE, Ester.TU],
+        gel: [Ester.T], oral: [Ester.TU], nasal: [Ester.T], pellet: [Ester.T],
+        patchApply: [Ester.T], patchRemove: [Ester.T],
+    },
 };
+export function routesForMode(mode: HRTMode): Route[] {
+    return Object.keys(formulary[mode]) as Route[];
+}
+export function estersForRoute(route: Route, mode: HRTMode): Ester[] {
+    return formulary[mode][route] ?? [];
+}
+export function isRecordOnly(ester: Ester) {
+    return ester !== Ester.SPIRO && isUnmodelledDrug(ester);
+}
 
 export interface DoseEvent {
     id: string;
@@ -50,12 +35,53 @@ export interface DoseEvent {
     doseMG: number; // Dose in mg (of the ester/compound), NOT E2-equivalent
     ester: Ester;
     extras: Partial<Record<ExtraKey, number>>;
+    /** Set when the event was created by applying a protocol; snapshot of its name. */
+    protocolId?: string;
+    protocolName?: string;
+}
+
+/** One drug line inside a protocol. Doses are the compound's own mg (not E2-equivalent). */
+export interface ProtocolItem {
+    id: string;
+    route: Route;
+    ester: Ester;
+    doseMG: number;
+    extras: Partial<Record<ExtraKey, number>>;
+}
+
+/** A named, reusable multi-drug regimen the user can log in one action. */
+export interface Protocol {
+    id: string;
+    name: string;
+    note?: string;
+    items: ProtocolItem[];
+    createdAt: number;
+    updatedAt: number;
+}
+
+/** Build one DoseEvent per protocol item at the given hour, tagged with the protocol. */
+export function protocolItemsToEvents(
+    protocol: Protocol,
+    timeH: number,
+    makeId: () => string
+): DoseEvent[] {
+    return protocol.items.map(item => ({
+        id: makeId(),
+        route: item.route,
+        timeH,
+        doseMG: item.doseMG,
+        ester: item.ester,
+        extras: item.extras ? { ...item.extras } : {},
+        protocolId: protocol.id,
+        protocolName: protocol.name
+    }));
 }
 
 export interface SimulationResult {
     timeH: number[];
     concPGmL: number[];
     concPGmL_E2: number[];
+    concNGdL_T: number[];
     concPGmL_CPA: number[];
     /** Per-antiandrogen concentration curves, in each drug's native unit. */
     concAA: Partial<Record<Ester, number[]>>;
@@ -68,54 +94,19 @@ export interface LabResult {
     id: string;
     timeH: number;
     concValue: number; // Value in the user's unit
-    unit: 'pg/ml' | 'pmol/l';
+    unit: 'pg/ml' | 'pmol/l' | 'ng/dl' | 'nmol/l';
 }
 
-export function convertToPgMl(val: number, unit: 'pg/ml' | 'pmol/l'): number {
-    if (unit === 'pg/ml') return val;
-    return val / 3.671; // pmol/L to pg/mL conversion
-}
-
-/**
- * Build a time-varying calibration scale based on lab results.
- * Returns a ratio function r(t) such that E2_conc(t) * r(t) is calibrated.
- * Strategy: compute ratio=obs/pred at each lab time, then linearly interpolate ratios over time.
- * NOTE: Lab results measure E2, not CPA, so calibration is only for E2.
- */
-export function createCalibrationInterpolator(sim: SimulationResult | null, results: LabResult[]) {
+export function createCalibrationInterpolator(sim: SimulationResult | null, results: LabResult[], mode: HRTMode = 'transfem') {
     if (!sim || !results.length) return (_timeH: number) => 1;
-
-    const getNearestConc_E2 = (timeH: number): number | null => {
-        if (!sim.timeH.length) return null;
-        let low = 0;
-        let high = sim.timeH.length - 1;
-        while (high - low > 1) {
-            const mid = Math.floor((low + high) / 2);
-            if (sim.timeH[mid] === timeH) return sim.concPGmL_E2[mid];
-            if (sim.timeH[mid] < timeH) low = mid;
-            else high = mid;
-        }
-        const idx = Math.abs(sim.timeH[high] - timeH) < Math.abs(sim.timeH[low] - timeH) ? high : low;
-        return sim.concPGmL_E2[idx];
-    };
-
-    const points = results
+    const testosterone = mode === 'transmasc';
+    const interpolate = testosterone ? interpolateConcentration_T : interpolateConcentration_E2;
+    const convert = testosterone ? convertToNgDl : convertToPgMl;
+    const points = results.filter(r => isT_LabUnit(r.unit) === testosterone)
         .map(r => {
-            const obs = convertToPgMl(r.concValue, r.unit);
-            let pred = interpolateConcentration_E2(sim, r.timeH);
-            if (pred === null || Number.isNaN(pred)) {
-                pred = getNearestConc_E2(r.timeH);
-            }
-            if (pred === null || obs <= 0) return null;
-            // Skip calibration points where the predicted E2 is too low (< 1 pg/mL).
-            // A prediction this close to zero indicates the lab result falls outside
-            // the meaningful simulation range (e.g. a baseline measurement taken
-            // before any HRT dose events were entered). Using such points would
-            // produce an absurdly large multiplier and lock the displayed scale at
-            // the cap value. 1 pg/mL is well below any clinically relevant E2 level
-            // on HRT and serves as a reliable signal that the simulation and lab
-            // result do not correspond to the same pharmacokinetic state.
-            if (pred < 1) return null;
+            const obs = convert(r.concValue, r.unit);
+            const pred = interpolate(sim, r.timeH);
+            if (pred === null || !Number.isFinite(pred) || pred < 1 || obs <= 0) return null;
             // Clamp the ratio between 0.01x (100-fold below model, i.e. the user's
             // measured level is far lower than predicted — unusual but bounded) and
             // 100x (allows for significant real-world PK variability while preventing
@@ -178,24 +169,6 @@ export async function decompressData(base64: string): Promise<string> {
     const response = new Response(stream);
     return await response.text();
 }
-
-const CorePK = {
-    vdPerKG: 2.0, // L/kg for E2
-    kClear: 0.41,
-    kClearInjection: 0.041,
-    depotK1Corr: 1.0
-};
-
-const EsterInfo = {
-    [Ester.E2]: { name: "Estradiol", mw: 272.38 },
-    [Ester.EB]: { name: "Estradiol Benzoate", mw: 376.50 },
-    [Ester.EV]: { name: "Estradiol Valerate", mw: 356.50 },
-    [Ester.EC]: { name: "Estradiol Cypionate", mw: 396.58 },
-    [Ester.EN]: { name: "Estradiol Enanthate", mw: 384.56 },
-    [Ester.CPA]: { name: "Cyproterone Acetate", mw: 416.94 },
-    [Ester.SPIRO]: { name: "Spironolactone", mw: 416.57 },
-    [Ester.BICA]: { name: "Bicalutamide", mw: 430.37 }
-};
 
 export interface AntiandrogenInfo {
     ester: Ester;
@@ -282,372 +255,67 @@ export function isAntiandrogen(ester: Ester): boolean {
     return !!ANTIANDROGEN_INFO[ester];
 }
 
-export function getToE2Factor(ester: Ester): number {
-    if (ester === Ester.E2) return 1.0;
-    return EsterInfo[Ester.E2].mw / EsterInfo[ester].mw;
+export function getBioavailabilityMultiplier(route: Route, ester: Ester, extras: DoseEvent['extras'] = {}) {
+    return getAntiandrogenInfo(ester)?.F ?? bioavailability(route, ester, extras);
 }
 
-const TwoPartDepotPK = {
-    Frac_fast: { [Ester.EB]: 0.90, [Ester.EV]: 0.40, [Ester.EC]: 0.229164549, [Ester.EN]: 0.05, [Ester.E2]: 1.0 },
-    k1_fast: { [Ester.EB]: 0.144, [Ester.EV]: 0.0216, [Ester.EC]: 0.005035046, [Ester.EN]: 0.0010, [Ester.E2]: 0.5 }, // Added non-zero k1 for E2
-    k1_slow: { [Ester.EB]: 0.114, [Ester.EV]: 0.0138, [Ester.EC]: 0.004510574, [Ester.EN]: 0.0050, [Ester.E2]: 0 }
-};
-
-const InjectionPK = {
-    formationFraction: { [Ester.EB]: 0.1092, [Ester.EV]: 0.0623, [Ester.EC]: 0.1173, [Ester.EN]: 0.12, [Ester.E2]: 1.0 }
-};
-
-const EsterPK = {
-    k2: { [Ester.EB]: 0.090, [Ester.EV]: 0.070, [Ester.EC]: 0.045, [Ester.EN]: 0.015, [Ester.E2]: 0 }
-};
-
-const OralPK = {
-    kAbsE2: 0.32,
-    kAbsEV: 0.05,
-    bioavailability: 0.03,
-    kAbsSL: 1.8
-};
-
-// Define deterministic order for mapping integer tiers (0-3)   to keys
-export const SL_TIER_ORDER = ["quick", "casual", "standard", "strict"] as const;
-
-export const SublingualTierParams = {
-    quick: { theta: 0.01, hold: 2 },
-    casual: { theta: 0.04, hold: 5 },
-    standard: { theta: 0.11, hold: 10 },
-    strict: { theta: 0.18, hold: 15 }
-};
-
-export function getBioavailabilityMultiplier(
-    route: Route,
-    ester: Ester,
-    extras: Partial<Record<ExtraKey, number>> = {}
-): number {
-    const aa = getAntiandrogenInfo(ester);
-    if (aa) return aa.F;
-
-    const mwFactor = getToE2Factor(ester);
-
-    switch (route) {
-        case Route.injection: {
-            const formation = InjectionPK.formationFraction[ester] ?? 0.08;
-            return formation * mwFactor;
-        }
-        case Route.oral:
-            return OralPK.bioavailability * mwFactor;
-        case Route.sublingual: {
-            let theta = 0.11;
-            if (extras[ExtraKey.sublingualTheta] !== undefined) {
-                const customTheta = extras[ExtraKey.sublingualTheta];
-                if (typeof customTheta === 'number' && Number.isFinite(customTheta)) {
-                    theta = Math.min(1, Math.max(0, customTheta));
-                }
-            } else if (extras[ExtraKey.sublingualTier] !== undefined) {
-                const tierIdx = Math.min(SL_TIER_ORDER.length - 1, Math.max(0, Math.round(extras[ExtraKey.sublingualTier]!)));
-                const tierKey = SL_TIER_ORDER[tierIdx] || 'standard';
-                theta = SublingualTierParams[tierKey]?.theta ?? 0.11;
-            }
-            return (theta + (1 - theta) * OralPK.bioavailability) * mwFactor;
-        }
-        case Route.gel: {
-            const siteIdx = Math.min(GEL_SITE_ORDER.length - 1, Math.max(0, Math.round(extras[ExtraKey.gelSite] ?? 0)));
-            const siteKey = GEL_SITE_ORDER[siteIdx] as GelSite;
-            const bio = GelSiteParams[siteKey] ?? 0.05;
-            return bio * mwFactor;
-        }
-        case Route.patchApply:
-            return 1.0 * mwFactor;
-        case Route.patchRemove:
-        default:
-            return 0;
-    }
+// Retain this fork's three oral antiandrogen models, independently of the E2/T curves.
+function antiandrogenAmount(event: DoseEvent, info: AntiandrogenInfo) {
+    const { F, kAbs, kElim } = info;
+    const scale = event.doseMG * F * kAbs / (kAbs - kElim);
+    return (hour: number) => {
+        const t = hour - event.timeH;
+        return t <= 0 ? 0 : scale * (Math.exp(-kElim * t) - Math.exp(-kAbs * t));
+    };
 }
 
-// --- Math Models ---
-
-interface PKParams {
-    Frac_fast: number;
-    k1_fast: number;
-    k1_slow: number;
-    k2: number;
-    k3: number;
-    F: number;
-    rateMGh: number;
-    F_fast: number;
-    F_slow: number;
-}
-
-function resolveParams(event: DoseEvent): PKParams {
-    const defaultK3 = event.route === Route.injection ? CorePK.kClearInjection : CorePK.kClear;
-    const toE2 = getToE2Factor(event.ester);
-    const extras = event.extras ?? {};
-
-    switch (event.route) {
-        case Route.injection: {
-            const Frac_fast = TwoPartDepotPK.Frac_fast[event.ester] ?? 0.5;
-            const k1_fast = (TwoPartDepotPK.k1_fast[event.ester] ?? 0.1) * CorePK.depotK1Corr;
-            const k1_slow = (TwoPartDepotPK.k1_slow[event.ester] ?? 0.01) * CorePK.depotK1Corr;
-            const k2 = EsterPK.k2[event.ester] ?? 0;
-            const F = getBioavailabilityMultiplier(Route.injection, event.ester, extras);
-            return { Frac_fast, k1_fast, k1_slow, k2, k3: defaultK3, F, rateMGh: 0, F_fast: F, F_slow: F };
-        }
-
-        case Route.sublingual: {
-            let theta = 0.11;
-            if (extras[ExtraKey.sublingualTheta] !== undefined) {
-                const customTheta = extras[ExtraKey.sublingualTheta];
-                if (typeof customTheta === 'number' && Number.isFinite(customTheta)) {
-                    theta = Math.min(1, Math.max(0, customTheta));
-                }
-            } else if (extras[ExtraKey.sublingualTier] !== undefined) {
-                const tierRaw = extras[ExtraKey.sublingualTier];
-                if (typeof tierRaw === 'number' && Number.isFinite(tierRaw)) {
-                    const tierIdx = Math.min(SL_TIER_ORDER.length - 1, Math.max(0, Math.round(tierRaw)));
-                    const tierKey = SL_TIER_ORDER[tierIdx] || 'standard';
-                    theta = SublingualTierParams[tierKey]?.theta ?? theta;
-                }
-            }
-            const k1_fast = OralPK.kAbsSL;
-            const k1_slow = event.ester === Ester.EV ? OralPK.kAbsEV : OralPK.kAbsE2;
-            const k2 = EsterPK.k2[event.ester] ?? 0;
-            const F_fast = toE2;
-            const F_slow = OralPK.bioavailability * toE2;
-            const F = theta * F_fast + (1 - theta) * F_slow;
-            return { Frac_fast: theta, k1_fast, k1_slow, k2, k3: defaultK3, F, rateMGh: 0, F_fast, F_slow };
-        }
-
-        case Route.gel: {
-            const F = getBioavailabilityMultiplier(Route.gel, event.ester, extras);
-            const k1 = 0.022;
-            return { Frac_fast: 1.0, k1_fast: k1, k1_slow: 0, k2: 0, k3: defaultK3, F, rateMGh: 0, F_fast: F, F_slow: F };
-        }
-
-        case Route.patchApply: {
-            const F = getBioavailabilityMultiplier(Route.patchApply, event.ester, extras);
-            const releaseRateUGPerDay = extras[ExtraKey.releaseRateUGPerDay];
-            const rateMGh = (typeof releaseRateUGPerDay === 'number' && Number.isFinite(releaseRateUGPerDay) && releaseRateUGPerDay > 0)
-                ? (releaseRateUGPerDay / 24 / 1000) * F
-                : 0;
-            if (rateMGh > 0) {
-                return { Frac_fast: 1.0, k1_fast: 0, k1_slow: 0, k2: 0, k3: defaultK3, F, rateMGh, F_fast: F, F_slow: F };
-            }
-            const k1 = 0.0075;
-            return { Frac_fast: 1.0, k1_fast: k1, k1_slow: 0, k2: 0, k3: defaultK3, F, rateMGh: 0, F_fast: F, F_slow: F };
-        }
-
-        case Route.patchRemove:
-            return { Frac_fast: 0, k1_fast: 0, k1_slow: 0, k2: 0, k3: defaultK3, F: 0, rateMGh: 0, F_fast: 0, F_slow: 0 };
-
-        case Route.oral: {
-            // === Antiandrogens share a simple one-compartment oral model ===
-            const aa = getAntiandrogenInfo(event.ester);
-            if (aa) {
-                return {
-                    Frac_fast: 1.0,
-                    k1_fast: aa.kAbs,
-                    k1_slow: 0,
-                    k2: 0,
-                    k3: aa.kElim,
-                    F: aa.F,
-                    rateMGh: 0,
-                    F_fast: aa.F,
-                    F_slow: aa.F
-                };
-            }
-            // === Antiandrogen special handling end ===
-
-            const k1Value = event.ester === Ester.EV ? OralPK.kAbsEV : OralPK.kAbsE2;
-            const k2Value = event.ester === Ester.EV ? (EsterPK.k2[Ester.EV] || 0) : 0;
-            const F = OralPK.bioavailability * toE2;
-            return { Frac_fast: 1.0, k1_fast: k1Value, k1_slow: 0, k2: k2Value, k3: defaultK3, F, rateMGh: 0, F_fast: F, F_slow: F };
-        }
-    }
-
-    return { Frac_fast: 0, k1_fast: 0, k1_slow: 0, k2: 0, k3: defaultK3, F: 0, rateMGh: 0, F_fast: 0, F_slow: 0 };
-}
-
-// 3-Compartment Analytical Solution
-function _analytic3C(tau: number, doseMG: number, F: number, k1: number, k2: number, k3: number): number {
-    if (k1 <= 0 || doseMG <= 0) return 0;
-    const k1_k2 = k1 - k2;
-    const k1_k3 = k1 - k3;
-    const k2_k3 = k2 - k3;
-
-    if (Math.abs(k1_k2) < 1e-9 || Math.abs(k1_k3) < 1e-9 || Math.abs(k2_k3) < 1e-9) return 0; // Singularity protection
-
-    const term1 = Math.exp(-k1 * tau) / (k1_k2 * k1_k3);
-    const term2 = Math.exp(-k2 * tau) / (-k1_k2 * k2_k3);
-    const term3 = Math.exp(-k3 * tau) / (k1_k3 * k2_k3);
-
-    return doseMG * F * k1 * k2 * (term1 + term2 + term3);
-}
-
-function oneCompAmount(tau: number, doseMG: number, p: PKParams): number {
-    const k1 = p.k1_fast;
-    if (Math.abs(k1 - p.k3) < 1e-9) {
-        return doseMG * p.F * k1 * tau * Math.exp(-p.k3 * tau);
-    }
-    return doseMG * p.F * k1 / (k1 - p.k3) * (Math.exp(-p.k3 * tau) - Math.exp(-k1 * tau));
-}
-
-// Model Solver
-class PrecomputedEventModel {
-    private model: (t: number) => number;
-
-    constructor(event: DoseEvent, allEvents: DoseEvent[]) {
-        const params = resolveParams(event);
-        const startTime = event.timeH;
-        const dose = event.doseMG;
-
-        switch (event.route) {
-            case Route.injection:
-                this.model = (timeH: number) => {
-                    const tau = timeH - startTime;
-                    if (tau < 0) return 0;
-                    const doseFast = dose * params.Frac_fast;
-                    const doseSlow = dose * (1.0 - params.Frac_fast);
-
-                    return _analytic3C(tau, doseFast, params.F, params.k1_fast, params.k2, params.k3) +
-                        _analytic3C(tau, doseSlow, params.F, params.k1_slow, params.k2, params.k3);
-                };
-                break;
-            case Route.gel:
-            case Route.oral:
-                this.model = (timeH: number) => {
-                    const tau = timeH - startTime;
-                    if (tau < 0) return 0;
-                    return oneCompAmount(tau, dose, params);
-                };
-                break;
-            case Route.sublingual:
-                this.model = (timeH: number) => {
-                    const tau = timeH - startTime;
-                    if (tau < 0) return 0;
-                    const doseF = dose * params.Frac_fast;
-                    const doseS = dose * (1.0 - params.Frac_fast);
-
-                    // Dual-branch first-order helper (same closed form as oneCompAmount).
-                    const branch = (d: number, F: number, ka: number, ke: number, t: number) => {
-                        if (Math.abs(ka - ke) < 1e-9) return d * F * ka * t * Math.exp(-ke * t);
-                        return d * F * ka / (ka - ke) * (Math.exp(-ke * t) - Math.exp(-ka * t));
-                    };
-
-                    const fastAmount = params.k2 > 0
-                        ? _analytic3C(tau, doseF, params.F_fast, params.k1_fast, params.k2, params.k3)
-                        : branch(doseF, params.F_fast, params.k1_fast, params.k3, tau);
-
-                    // Swallowed (gut) fraction follows oral simplified path, so no extra k2 hydrolysis here.
-                    const slowAmount = branch(doseS, params.F_slow, params.k1_slow, params.k3, tau);
-
-                    return fastAmount + slowAmount;
-                };
-                break;
-            case Route.patchApply:
-                const remove = allEvents.find(e => e.route === Route.patchRemove && e.timeH > startTime);
-                const wearH = (remove?.timeH ?? Number.MAX_VALUE) - startTime;
-
-                this.model = (timeH: number) => {
-                    const tau = timeH - startTime;
-                    if (tau < 0) return 0;
-
-                    // Zero Order
-                    if (params.rateMGh > 0) {
-                        if (tau <= wearH) {
-                            return params.rateMGh / params.k3 * (1 - Math.exp(-params.k3 * tau));
-                        } else {
-                            const amtRemoval = params.rateMGh / params.k3 * (1 - Math.exp(-params.k3 * wearH));
-                            return amtRemoval * Math.exp(-params.k3 * (tau - wearH));
-                        }
-                    }
-                    // First order legacy
-                    const amtUnderPatch = oneCompAmount(tau, dose, params);
-                    if (tau > wearH) {
-                        const amtAtRemoval = oneCompAmount(wearH, dose, params);
-                        return amtAtRemoval * Math.exp(-params.k3 * (tau - wearH));
-                    }
-                    return amtUnderPatch;
-                };
-                break;
-            default:
-                this.model = () => 0;
-        }
-    }
-
-    amount(timeH: number): number {
-        return this.model(timeH);
-    }
-}
-
-// --- Simulation Engine ---
-
-export function runSimulation(events: DoseEvent[], bodyWeightKG: number): SimulationResult | null {
-    if (events.length === 0 || bodyWeightKG <= 0) return null;
-
-    const sortedEvents = [...events].sort((a, b) => a.timeH - b.timeH);
-    const precomputed = sortedEvents
-        .filter(e => e.route !== Route.patchRemove)
-        .map(e => ({ model: new PrecomputedEventModel(e, sortedEvents), ester: e.ester }));
-
-    const startTime = sortedEvents[0].timeH - 24;
-    const endTime = sortedEvents[sortedEvents.length - 1].timeH + (24 * 14);
-    const steps = 1000;
-
-    const plasmaVolumeML_E2 = CorePK.vdPerKG * bodyWeightKG * 1000; // E2: ~2.0 L/kg
-
-    const timeH: number[] = [];
-    const concPGmL: number[] = [];
-    const concPGmL_E2: number[] = [];
-    const concAA: Partial<Record<Ester, number[]>> = {};
+export function runSimulation(events: DoseEvent[], bodyWeightKG: number, birthYear: number | null = null): SimulationResult | null {
+    const sorted = events.filter(e => !isRecordOnly(e.ester) && Number.isFinite(e.timeH)).sort((a,b) => a.timeH - b.timeH);
+    if (!sorted.length || !(bodyWeightKG > 0)) return null;
+    const born = isPlausibleBirthYear(birthYear) ? birthYear : null;
+    const models = sorted.filter(e => e.route !== Route.patchRemove).map(e => {
+        const aa = getAntiandrogenInfo(e.ester);
+        if (aa) return { ester: e.ester, start: e.timeH, end: e.timeH + 14 / aa.kElim, amount: antiandrogenAmount(e, aa) };
+        const family = sorted.filter(other => isTestosterone(other.ester) === isTestosterone(e.ester));
+        const params = resolveParams(e, born, bodyWeightKG);
+        const model = new PrecomputedEventModel(e, family, params);
+        return { ester: e.ester, start: e.timeH, end: e.timeH + computeMaxLifetimeH(params, e, family), amount: (t: number) => model.amount(t) };
+    });
+    const start = sorted[0].timeH - 24;
+    const end = Math.max(sorted[sorted.length - 1].timeH + 336, Date.now() / 3600000 + 24);
+    const steps = Math.min(50000, Math.max(2000, Math.ceil(end - start)));
+    const grid = Array.from({ length: steps + 1 }, (_, i) => start + i * (end - start) / steps);
+    const timeH = Array.from(new Set([...grid, ...sorted.map(e => e.timeH)])).sort((a, b) => a - b);
+    const concPGmL_E2: number[] = [], concNGdL_T: number[] = [], concPGmL: number[] = [];
+    const concAA: SimulationResult['concAA'] = {};
     for (const ester of ANTIANDROGEN_ESTERS) concAA[ester] = [];
     let auc = 0;
-
-    const stepSize = (endTime - startTime) / (steps - 1);
-    const gridTimes = Array.from({ length: steps }, (_, i) => startTime + i * stepSize);
-    const eventTimes = sortedEvents.map(e => e.timeH);
-    const allTimes = Array.from(new Set([...gridTimes, ...eventTimes])).sort((a, b) => a - b);
-
-    for (let i = 0; i < allTimes.length; i++) {
-        const t = allTimes[i];
-        let totalAmountMG_E2 = 0;
-        const aaAmounts = new Map<Ester, number>();
-
-        for (const { model, ester } of precomputed) {
-            const amount = model.amount(t);
-            if (isAntiandrogen(ester)) {
-                aaAmounts.set(ester, (aaAmounts.get(ester) || 0) + amount);
-            } else {
-                totalAmountMG_E2 += amount;
-            }
+    for (const [i, t] of timeH.entries()) {
+        let e2 = 0, testosterone = 0, aaTotal = 0;
+        const amounts: Partial<Record<Ester, number>> = {};
+        for (const model of models) {
+            if (t < model.start || t > model.end) continue;
+            const mg = model.amount(t);
+            if (isTestosterone(model.ester)) testosterone += mg;
+            else if (isAntiandrogen(model.ester)) amounts[model.ester] = (amounts[model.ester] ?? 0) + mg;
+            else e2 += mg;
         }
-
-        // E2: pg/mL (using E2 Vd)
-        const currentConc_E2 = (totalAmountMG_E2 * 1e9) / plasmaVolumeML_E2;
-
-        // Each antiandrogen keeps its own apparent Vd and native display unit.
-        let aaPgTotal = 0;
         for (const ester of ANTIANDROGEN_ESTERS) {
             const info = ANTIANDROGEN_INFO[ester];
-            const plasmaVolumeML = info.vdPerKG * bodyWeightKG * 1000;
-            const amountMG = aaAmounts.get(ester) || 0;
-            const conc = (amountMG * info.mgToUnit) / plasmaVolumeML;
-            concAA[ester]!.push(conc);
-            aaPgTotal += conc * info.unitToPg;
+            const value = (amounts[ester] ?? 0) * info.mgToUnit / (info.vdPerKG * bodyWeightKG * 1000);
+            concAA[ester]!.push(value);
+            aaTotal += value * info.unitToPg;
         }
-
-        // Legacy total curve: E2 plus all antiandrogens converted to pg/mL.
-        const currentConc = currentConc_E2 + aaPgTotal;
-
-        timeH.push(t);
-        concPGmL.push(currentConc);
-        concPGmL_E2.push(currentConc_E2); // pg/mL
-
-        if (i > 0) {
-            const dt = t - allTimes[i - 1];
-            auc += 0.5 * (currentConc + concPGmL[i - 1]) * dt;
-        }
+        concNGdL_T.push(testosterone * 1e5 / (T_CorePK.vdPerKG * bodyWeightKG));
+        concPGmL_E2.push(e2 * 1e6 / (CorePK.vdPerKG * bodyWeightKG));
+        concPGmL.push(concPGmL_E2[i] + aaTotal);
+        if (i) auc += (concPGmL_E2[i] + concPGmL_E2[i - 1]) * (t - timeH[i - 1]) / 2;
     }
+    return { timeH, concPGmL, concPGmL_E2, concNGdL_T, concPGmL_CPA: concAA[Ester.CPA]!, concAA, auc };
+}
 
-    return { timeH, concPGmL, concPGmL_E2, concPGmL_CPA: concAA[Ester.CPA] || [], concAA, auc };
+export function interpolateConcentration_T(sim: SimulationResult, hour: number) {
+    return interpolateSeries(sim.timeH, sim.concNGdL_T, hour);
 }
 
 export function interpolateConcentration(sim: SimulationResult, hour: number): number | null {

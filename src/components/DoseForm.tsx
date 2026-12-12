@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { GlassButton } from './liquid-glass/glass-button';
 import { createPortal } from 'react-dom';
 import { v4 as uuidv4 } from 'uuid';
@@ -7,8 +7,11 @@ import { useDialog } from '../contexts/DialogContext';
 import CustomSelect from './CustomSelect';
 import DateTimePicker from './DateTimePicker';
 import { getRouteIcon, formatDate, formatTime, getEsterIcon } from '../utils/helpers';
-import { Route, Ester, ExtraKey, DoseEvent, SL_TIER_ORDER, SublingualTierParams, getBioavailabilityMultiplier, getToE2Factor, isAntiandrogen, ANTIANDROGEN_ESTERS } from '../../logic';
-import { Plus, Minus, Calendar, Clock, Hash, Percent, Save, Trash2, Info, ChevronRight, Bookmark, X, ChevronDown, Check, AlertTriangle, ExternalLink } from 'lucide-react';
+import {
+    Route, Ester, ExtraKey, DoseEvent, HRTMode, SL_TIER_ORDER, SublingualTierParams,
+    getToE2Factor, isAntiandrogen, isRecordOnly, isTestosterone, routesForMode, estersForRoute
+} from '../../logic';
+import { Calendar, Save, Trash2, Info, Bookmark, X, AlertTriangle, ExternalLink } from 'lucide-react';
 import InjectionFields from './dose_form/InjectionFields';
 import OralFields from './dose_form/OralFields';
 import SublingualFields from './dose_form/SublingualFields';
@@ -120,6 +123,7 @@ const holdFromTheta = (thetaVal: number): number => {
 };
 
 interface DoseFormProps {
+    hrtMode: HRTMode;
     eventToEdit: DoseEvent | null;
     onSave: (event: DoseEvent) => void;
     onCancel: () => void;
@@ -130,356 +134,163 @@ interface DoseFormProps {
     isInline?: boolean;
 }
 
-const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDelete, templates = [], onSaveTemplate, onDeleteTemplate, isInline = false }) => {
+type DoseDetails = Pick<DoseEvent, 'route' | 'ester' | 'doseMG' | 'extras'>;
+
+const DoseForm: React.FC<DoseFormProps> = ({ hrtMode, eventToEdit, onSave, onCancel, onDelete, templates = [], onSaveTemplate, onDeleteTemplate, isInline = false }) => {
     const { t, lang } = useTranslation();
     const { showDialog } = useDialog();
-    const dateInputRef = useRef<HTMLInputElement>(null);
     const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
-    const isInitializingRef = useRef(false);
     const [showTemplateMenu, setShowTemplateMenu] = useState(false);
     const [showSaveTemplateDialog, setShowSaveTemplateDialog] = useState(false);
     const [templateName, setTemplateName] = useState('');
+    const [isSaving, setIsSaving] = useState(false);
 
-    // Form State
+    const availableRoutes = routesForMode(hrtMode);
+    const injections = estersForRoute(Route.injection, hrtMode);
+    const defaultEster = injections.includes(Ester.EV) ? Ester.EV : injections[0];
     const [dateStr, setDateStr] = useState("");
-    const [route, setRoute] = useState<Route>(Route.injection);
-    const [ester, setEster] = useState<Ester>(Ester.EV);
+    const [route, setRoute] = useState<Route>(eventToEdit?.route ?? Route.injection);
+    const [ester, setEster] = useState<Ester>(eventToEdit?.ester ?? defaultEster);
+    const availableEsters = estersForRoute(route, hrtMode);
+    const validSelection = availableRoutes.includes(route) && availableEsters.includes(ester);
+    const rawOnly = isTestosterone(ester) || isRecordOnly(ester) || isAntiandrogen(ester);
+    const modeTemplates = templates.filter(item => availableRoutes.includes(item.route)
+        && estersForRoute(item.route, hrtMode).includes(item.ester));
 
-    const [rawDose, setRawDose] = useState("");
-    const [e2Dose, setE2Dose] = useState("");
+    const templateSummary = (template: DoseTemplate) => {
+        const label = [t(`route.${template.route}`), t(`ester.${template.ester}`)];
+        const rate = template.extras?.[ExtraKey.releaseRateUGPerDay];
+        if (template.route !== Route.patchRemove) {
+            label.push(template.route === Route.patchApply && rate
+                ? `${rate} ${t('dose.guide.unit.ug_day')}` : `${template.doseMG} mg`);
+        }
+        return label.join(' · ');
+    };
 
-    const [patchMode, setPatchMode] = useState<"dose" | "rate">("dose");
-    const [patchRate, setPatchRate] = useState("");
+    // Keep the user's input intact; the other field is only a rounded preview.
+    const [amount, setAmount] = useState('');
+    const [lastEditedField, setLastEditedField] = useState<'raw' | 'bio'>('raw');
+    const factor = rawOnly ? 1 : getToE2Factor(ester) || 1;
+    const doseMG = lastEditedField === 'raw' ? Number(amount) : Number(amount) / factor;
+    const rawDose = lastEditedField === 'raw' || !amount || factor === 1 ? amount : doseMG.toFixed(3);
+    const e2Dose = lastEditedField === 'bio' || !amount || factor === 1 ? amount : (doseMG * factor).toFixed(3);
+    const handleRawChange = (value: string) => {
+        setAmount(value);
+        setLastEditedField('raw');
+    };
+    const handleE2Change = (value: string) => {
+        setAmount(value);
+        setLastEditedField('bio');
+    };
 
-    const [gelSite, setGelSite] = useState(0); // Index in GEL_SITE_ORDER
-
+    const [patchMode, setPatchMode] = useState<'dose' | 'rate'>('dose');
+    const [patchRate, setPatchRate] = useState('');
+    const [gelSite, setGelSite] = useState(0);
     const [slTier, setSlTier] = useState(2);
     const [useCustomTheta, setUseCustomTheta] = useState(false);
-    const [customHoldInput, setCustomHoldInput] = useState<string>("10");
-    const [customHoldValue, setCustomHoldValue] = useState<number>(10);
-    const [lastEditedField, setLastEditedField] = useState<'raw' | 'bio'>('bio');
+    const [customHoldInput, setCustomHoldInput] = useState('10');
+    const [customHoldValue, setCustomHoldValue] = useState(10);
 
-    const slExtras = useMemo(() => {
-        if (route !== Route.sublingual) return null;
-        if (useCustomTheta) {
-            const theta = thetaFromHold(customHoldValue);
-            return { [ExtraKey.sublingualTheta]: theta };
-        }
-        return { [ExtraKey.sublingualTier]: slTier };
-    }, [route, useCustomTheta, customHoldValue, slTier]);
+    const loadDose = (dose: DoseDetails | null) => {
+        const extras = dose?.extras ?? {};
+        const rate = dose?.route === Route.patchApply ? extras[ExtraKey.releaseRateUGPerDay] : undefined;
+        setRoute(dose?.route ?? Route.injection);
+        setEster(dose?.ester ?? defaultEster);
+        handleRawChange(dose && !rate && dose.route !== Route.patchRemove ? String(dose.doseMG) : '');
+        setPatchMode(rate ? 'rate' : 'dose');
+        setPatchRate(rate ? String(rate) : '');
+        setGelSite(extras[ExtraKey.gelSite] ?? 0);
 
-    const bioMultiplier = useMemo(() => {
-        const extrasForCalc = slExtras ?? {};
-        if (route === Route.gel) {
-            extrasForCalc[ExtraKey.gelSite] = gelSite;
-        }
-        return getBioavailabilityMultiplier(route, ester, extrasForCalc);
-    }, [route, ester, slExtras, gelSite]);
-
-    useEffect(() => {
-        isInitializingRef.current = true;
-        if (eventToEdit) {
-            const d = new Date(eventToEdit.timeH * 3600000);
-            const iso = new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().slice(0, 16);
-            setDateStr(iso);
-            setRoute(eventToEdit.route);
-            setEster(eventToEdit.ester);
-
-            if (eventToEdit.route === Route.patchApply && eventToEdit.extras[ExtraKey.releaseRateUGPerDay]) {
-                setPatchMode("rate");
-                setPatchRate(eventToEdit.extras[ExtraKey.releaseRateUGPerDay].toString());
-                setE2Dose("");
-                setRawDose("");
-            } else {
-                setPatchMode("dose");
-                const factor = getToE2Factor(eventToEdit.ester);
-                const e2Val = eventToEdit.doseMG * factor;
-                setE2Dose(e2Val.toFixed(3));
-
-                if (eventToEdit.ester !== Ester.E2) {
-                    setRawDose(eventToEdit.doseMG.toFixed(3));
-                    setLastEditedField('raw');
-                } else {
-                    setRawDose(eventToEdit.doseMG.toFixed(3));
-                    setLastEditedField('bio');
-                }
-            }
-
-            if (eventToEdit.route === Route.sublingual) {
-                if (eventToEdit.extras[ExtraKey.sublingualTier] !== undefined) {
-                    setSlTier(eventToEdit.extras[ExtraKey.sublingualTier]);
-                    setUseCustomTheta(false);
-                    const tierKey = SL_TIER_ORDER[eventToEdit.extras[ExtraKey.sublingualTier]] || 'standard';
-                    const hold = SublingualTierParams[tierKey]?.hold ?? 10;
-                    setCustomHoldValue(hold);
-                    setCustomHoldInput(hold.toString());
-                } else if (eventToEdit.extras[ExtraKey.sublingualTheta] !== undefined) {
-                    const thetaVal = eventToEdit.extras[ExtraKey.sublingualTheta];
-                    setUseCustomTheta(true);
-                    const safeTheta = (typeof thetaVal === 'number' && Number.isFinite(thetaVal)) ? thetaVal : 0.11;
-                    const hold = Math.max(1, Math.min(60, holdFromTheta(safeTheta)));
-                    setCustomHoldValue(hold);
-                    setCustomHoldInput(hold.toString());
-                } else {
-                    setUseCustomTheta(false);
-                    setCustomHoldValue(10);
-                    setCustomHoldInput("10");
-                }
-            } else {
-                setUseCustomTheta(false);
-                setCustomHoldValue(10);
-                setCustomHoldInput("10");
-            }
-
-            if (eventToEdit.route === Route.gel) {
-                setGelSite(eventToEdit.extras[ExtraKey.gelSite] ?? 0);
-            } else {
-                setGelSite(0);
-            }
-
-        } else {
-            const now = new Date();
-            const iso = new Date(now.getTime() - (now.getTimezoneOffset() * 60000)).toISOString().slice(0, 16);
-            setDateStr(iso);
-            setRoute(Route.injection);
-            setEster(Ester.EV);
-            setRawDose("");
-            setE2Dose("");
-            setPatchMode("dose");
-            setPatchRate("");
-            setSlTier(2);
-            setGelSite(0);
-            setUseCustomTheta(false);
-            setCustomHoldValue(10);
-            setCustomHoldInput("10");
-            setLastEditedField('bio');
-        }
-
-        // Use timeout to allow state to settle
-        const timer = setTimeout(() => {
-            isInitializingRef.current = false;
-        }, 0);
-        return () => clearTimeout(timer);
-    }, [eventToEdit]); // Removed isOpen dependency as component mounts only when needed
-
-    const handleRawChange = (val: string) => {
-        setRawDose(val);
-        setLastEditedField('raw');
-        const v = parseFloat(val);
-        if (!isNaN(v)) {
-            const factor = getToE2Factor(ester) || 1;
-            const e2Equivalent = v * factor;
-            setE2Dose(e2Equivalent.toFixed(3));
-        } else {
-            setE2Dose("");
-        }
-    };
-
-    const handleE2Change = (val: string) => {
-        setE2Dose(val);
-        setLastEditedField('bio');
-        const v = parseFloat(val);
-        if (!isNaN(v)) {
-            const factor = getToE2Factor(ester) || 1;
-            if (ester === Ester.E2) {
-                setRawDose(v.toFixed(3));
-            } else {
-                setRawDose((v / factor).toFixed(3));
-            }
-        } else {
-            setRawDose("");
-        }
+        const tier = extras[ExtraKey.sublingualTier];
+        const theta = extras[ExtraKey.sublingualTheta];
+        const custom = tier === undefined && Number.isFinite(theta);
+        const hold = custom ? Math.max(1, Math.min(60, holdFromTheta(theta!)))
+            : SublingualTierParams[SL_TIER_ORDER[tier ?? 2]]?.hold ?? 10;
+        setSlTier(tier ?? 2);
+        setUseCustomTheta(custom);
+        setCustomHoldValue(hold);
+        setCustomHoldInput(String(hold));
     };
 
     useEffect(() => {
-        if (isInitializingRef.current || lastEditedField !== 'raw' || !rawDose) return;
-        handleRawChange(rawDose);
-    }, [bioMultiplier, ester, route]);
+        const date = eventToEdit ? new Date(eventToEdit.timeH * 3600000) : new Date();
+        setDateStr(new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+        loadDose(eventToEdit);
+        setShowTemplateMenu(false);
+    }, [eventToEdit, hrtMode]);
 
-    useEffect(() => {
-        if (isInitializingRef.current || lastEditedField !== 'bio' || !e2Dose) return;
-        handleE2Change(e2Dose);
-    }, [bioMultiplier, ester, route]);
+    const changeRoute = (nextRoute: Route) => {
+        if (route === nextRoute) return;
+        const options = estersForRoute(nextRoute, hrtMode);
+        setRoute(nextRoute);
+        setEster(options.includes(ester) ? ester : options[0]);
+        handleRawChange('');
+        setPatchMode('dose');
+        setPatchRate('');
+    };
 
-    const [isSaving, setIsSaving] = useState(false);
+    const readDose = (): DoseDetails | null => {
+        if (!validSelection) return null;
+        const extras: DoseEvent['extras'] = {};
+        if (route === Route.patchRemove) return { route, ester, doseMG: 0, extras };
+        const byRate = route === Route.patchApply && patchMode === 'rate';
+        const value = byRate ? Number(patchRate) : doseMG;
+        if (!Number.isFinite(value) || value <= 0) {
+            showDialog('alert', t('error.nonPositive'));
+            return null;
+        }
+        if (byRate) extras[ExtraKey.releaseRateUGPerDay] = value;
+        if (route === Route.gel && !rawOnly) extras[ExtraKey.gelSite] = gelSite;
+        if (route === Route.sublingual) {
+            if (useCustomTheta) {
+                if (!Number.isFinite(customHoldValue) || customHoldValue < 1) {
+                    showDialog('alert', t('error.slHoldMinOne'));
+                    return null;
+                }
+                extras[ExtraKey.sublingualTheta] = thetaFromHold(customHoldValue);
+            } else {
+                extras[ExtraKey.sublingualTier] = slTier;
+            }
+        }
+        return { route, ester, doseMG: byRate ? 0 : doseMG, extras };
+    };
 
     const handleSaveAsTemplate = () => {
         if (!templateName.trim()) {
             showDialog('alert', t('template.name_required'));
             return;
         }
-
-        const template: DoseTemplate = {
-            id: uuidv4(),
-            name: templateName.trim(),
-            route,
-            ester,
-            doseMG: parseFloat(rawDose) || 0,
-            extras: {},
-            createdAt: Date.now()
-        };
-
-        if (route === Route.sublingual && slExtras) {
-            Object.assign(template.extras, slExtras);
-        }
-        if (route === Route.gel) {
-            template.extras[ExtraKey.gelSite] = gelSite;
-        }
-        if (route === Route.patchApply && patchMode === 'rate') {
-            template.extras[ExtraKey.releaseRateUGPerDay] = parseFloat(patchRate) || 0;
-        }
-
-        onSaveTemplate(template);
+        const dose = readDose();
+        if (!dose) return;
+        onSaveTemplate({ ...dose, id: uuidv4(), name: templateName.trim(), createdAt: Date.now() });
         setShowSaveTemplateDialog(false);
         setTemplateName('');
         showDialog('alert', t('template.saved'));
     };
 
     const handleLoadTemplate = (template: DoseTemplate) => {
-        setRoute(template.route);
-        setEster(template.ester);
-        setRawDose(template.doseMG.toFixed(3));
-
-        const factor = getToE2Factor(template.ester) || 1;
-        const e2Val = template.doseMG * factor;
-        setE2Dose(e2Val.toFixed(3));
-
-        if (template.route === Route.patchApply && template.extras[ExtraKey.releaseRateUGPerDay]) {
-            setPatchMode('rate');
-            setPatchRate(template.extras[ExtraKey.releaseRateUGPerDay].toString());
-        }
-
-        if (template.route === Route.sublingual) {
-            if (template.extras[ExtraKey.sublingualTier] !== undefined) {
-                setSlTier(template.extras[ExtraKey.sublingualTier]);
-                setUseCustomTheta(false);
-            } else if (template.extras[ExtraKey.sublingualTheta] !== undefined) {
-                const theta = template.extras[ExtraKey.sublingualTheta];
-                const hold = Math.max(1, Math.min(60, holdFromTheta(typeof theta === 'number' ? theta : 0.11)));
-                setCustomHoldValue(hold);
-                setCustomHoldInput(hold.toString());
-                setUseCustomTheta(true);
-            }
-        }
-
-        if (template.route === Route.gel && template.extras[ExtraKey.gelSite] !== undefined) {
-            setGelSite(template.extras[ExtraKey.gelSite]);
-        }
-
+        loadDose(template);
         setShowTemplateMenu(false);
         showDialog('alert', t('template.loaded'));
     };
 
     const handleSave = () => {
         if (isSaving) return;
+        const dose = readDose();
+        if (!dose) return;
         setIsSaving(true);
-        let timeH = new Date(dateStr).getTime() / 3600000;
-        if (isNaN(timeH)) {
-            timeH = new Date().getTime() / 3600000;
-        }
-
-        let e2Equivalent = parseFloat(e2Dose);
-        if (isNaN(e2Equivalent)) e2Equivalent = 0;
-
-        if (ester === Ester.EV && (route === Route.injection || route === Route.sublingual || route === Route.oral)) {
-            const rawVal = parseFloat(rawDose);
-            if (Number.isFinite(rawVal)) {
-                const factor = getToE2Factor(ester) || 1;
-                e2Equivalent = rawVal * factor;
-            }
-        }
-        let finalDose = 0;
-
-        const extras: any = {};
-        const nonPositiveMsg = t('error.nonPositive');
-
-        if (route === Route.sublingual && useCustomTheta) {
-            if (!Number.isFinite(customHoldValue) || customHoldValue < 1) {
-                showDialog('alert', t('error.slHoldMinOne'));
-                setIsSaving(false);
-                return;
-            }
-        }
-
-        if (route === Route.patchApply && patchMode === "rate") {
-            const rateVal = parseFloat(patchRate);
-            if (!Number.isFinite(rateVal) || rateVal <= 0) {
-                showDialog('alert', nonPositiveMsg);
-                setIsSaving(false);
-                return;
-            }
-            finalDose = 0;
-            extras[ExtraKey.releaseRateUGPerDay] = rateVal;
-        } else if (route === Route.patchApply && patchMode === "dose") {
-            const raw = parseFloat(rawDose);
-            if (!rawDose || rawDose.trim() === '' || !Number.isFinite(raw) || raw <= 0) {
-                showDialog('alert', nonPositiveMsg);
-                setIsSaving(false);
-                return;
-            }
-            finalDose = raw;
-        } else if (route !== Route.patchRemove) {
-            if (isAntiandrogen(ester)) {
-                const raw = parseFloat(rawDose);
-                if (!rawDose || rawDose.trim() === '' || !Number.isFinite(raw) || raw <= 0) {
-                    showDialog('alert', nonPositiveMsg);
-                    setIsSaving(false);
-                    return;
-                }
-                finalDose = raw;
-            } else {
-                if (!e2Dose || e2Dose.trim() === '' || !Number.isFinite(e2Equivalent) || e2Equivalent <= 0) {
-                    showDialog('alert', nonPositiveMsg);
-                    setIsSaving(false);
-                    return;
-                }
-                const factor = getToE2Factor(ester) || 1;
-                finalDose = (ester === Ester.E2) ? e2Equivalent : e2Equivalent / factor;
-            }
-        }
-
-        if (route === Route.sublingual && slExtras) {
-            Object.assign(extras, slExtras);
-        }
-
-        if (route === Route.gel) {
-            extras[ExtraKey.gelSite] = gelSite;
-        }
-
-        const newEvent: DoseEvent = {
-            id: eventToEdit?.id || uuidv4(),
-            route,
-            ester: (route === Route.patchRemove || route === Route.patchApply || route === Route.gel) ? Ester.E2 : ester,
-            timeH,
-            doseMG: finalDose,
-            extras
-        };
-
-        onSave(newEvent);
+        const timeH = new Date(dateStr).getTime() / 3600000;
+        onSave({
+            ...eventToEdit,
+            ...dose,
+            id: eventToEdit?.id ?? uuidv4(),
+            timeH: Number.isFinite(timeH) ? timeH : Date.now() / 3600000
+        });
         setIsSaving(false);
     };
 
-    const availableEsters = useMemo(() => {
-        switch (route) {
-            case Route.injection:
-                return [Ester.EB, Ester.EV, Ester.EC, Ester.EN];
-            case Route.oral:
-                return [Ester.E2, Ester.EV, ...ANTIANDROGEN_ESTERS];
-            case Route.sublingual:
-                return [Ester.E2, Ester.EV];
-            default:
-                return [Ester.E2];
-        }
-    }, [route]);
-
-    useEffect(() => {
-        if (!availableEsters.includes(ester)) {
-            setEster(availableEsters[0]);
-        }
-    }, [availableEsters, ester]);
-
     const doseGuide = useMemo(() => {
-        if (isAntiandrogen(ester)) return null;
+        if (rawOnly) return null;
         const cfg = DOSE_GUIDE_CONFIG[route];
         if (!cfg) return null;
         if (route === Route.patchApply && patchMode === "dose" && cfg.requiresRate) {
@@ -497,7 +308,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
             else level = 'above';
         }
         return { config: cfg, level, value, showRateHint: false as const };
-    }, [route, patchMode, patchRate, e2Dose, ester]);
+    }, [route, patchMode, patchRate, e2Dose, rawOnly]);
 
     const aaHintKeys = useMemo(() => {
         if (!isAntiandrogen(ester)) return [] as string[];
@@ -510,9 +321,6 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
         return ['dose.guide.bica_hint.rec', 'dose.guide.bica_hint.pk', 'dose.guide.bica_hint.safety'];
     }, [ester]);
 
-    const tierKey = SL_TIER_ORDER[slTier] || "standard";
-    const currentTheta = SublingualTierParams[tierKey]?.theta || 0.11;
-    const customTheta = thetaFromHold(customHoldValue);
     const guideUnitLabel = doseGuide?.config ? t(`dose.guide.unit.${doseGuide.config.unitKey}`) : "";
     const guideRangeText = doseGuide?.config
         ? [
@@ -574,7 +382,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                     </h3>
                     <div className="flex gap-2">
                         {/* Templates Button */}
-                        {!eventToEdit && templates.length > 0 && (
+                        {!eventToEdit && modeTemplates.length > 0 && (
                             <div className="relative">
                                 <button
                                     onClick={() => setShowTemplateMenu(!showTemplateMenu)}
@@ -586,7 +394,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                                 {showTemplateMenu && (
                                     <div className="absolute right-0 top-12 bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] rounded-[var(--radius-lg)] shadow-[var(--shadow-m3-3)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] w-64 max-h-80 overflow-y-auto z-20">
                                         <div className="p-2">
-                                            {templates.map((template: DoseTemplate) => (
+                                            {modeTemplates.map((template: DoseTemplate) => (
                                                 <div key={template.id} className="group flex items-center justify-between p-3 hover:bg-[var(--color-m3-surface-container)] dark:hover:bg-[var(--color-m3-dark-surface-container-high)] rounded-[var(--radius-md)]">
                                                     <button
                                                         onClick={() => handleLoadTemplate(template)}
@@ -594,7 +402,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                                                     >
                                                         <div className="text-sm font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]">{template.name}</div>
                                                         <div className="text-xs text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] mt-1">
-                                                            {t(`route.${template.route}`)} · {t(`ester.${template.ester}`)} · {template.doseMG.toFixed(2)} mg
+                                                            {templateSummary(template)}
                                                         </div>
                                                     </button>
                                                     <button
@@ -629,7 +437,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                         {t('timeline.add_title')}
                     </h3>
                     <div className="flex gap-2">
-                        {!eventToEdit && templates.length > 0 && (
+                        {!eventToEdit && modeTemplates.length > 0 && (
                             <div className="relative">
                                 <button
                                     onClick={() => setShowTemplateMenu(!showTemplateMenu)}
@@ -639,7 +447,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                                 </button>
                                 {showTemplateMenu && (
                                     <div className="absolute right-0 top-12 bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] rounded-[var(--radius-lg)] shadow-[var(--shadow-m3-3)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] w-72 max-h-80 overflow-y-auto z-20 p-2">
-                                        {templates.map((template: DoseTemplate) => (
+                                        {modeTemplates.map((template: DoseTemplate) => (
                                             <div key={template.id} className="group flex items-center justify-between p-3 hover:bg-[var(--color-m3-surface-container)] dark:hover:bg-[var(--color-m3-dark-surface-container-high)] rounded-[var(--radius-md)] transition-colors">
                                                 <button
                                                     onClick={() => handleLoadTemplate(template)}
@@ -647,7 +455,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                                                 >
                                                     <div className="text-sm font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]">{template.name}</div>
                                                     <div className="text-xs text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] mt-0.5 font-medium">
-                                                        {t(`route.${template.route}`)} · {template.doseMG.toFixed(2)} mg
+                                                        {templateSummary(template)}
                                                     </div>
                                                 </button>
                                                 <button
@@ -708,8 +516,8 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                 <CustomSelect
                     label={t('field.route')}
                     value={route}
-                    onChange={(val) => setRoute(val as Route)}
-                    options={Object.values(Route).map(r => ({
+                    onChange={(val) => changeRoute(val as Route)}
+                    options={availableRoutes.map(r => ({
                         value: r,
                         label: t(`route.${r}`),
                         icon: getRouteIcon(r)
@@ -729,7 +537,11 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                             <CustomSelect
                                 label={t('field.ester')}
                                 value={ester}
-                                onChange={(val) => setEster(val as Ester)}
+                                onChange={(val) => {
+                                    if (val === ester) return;
+                                    setEster(val as Ester);
+                                    handleRawChange('');
+                                }}
                                 options={availableEsters.map(e => ({
                                     value: e,
                                     label: t(`ester.${e}`),
@@ -739,27 +551,47 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                         )}
 
                         <div className="mt-2">
-                            {route === Route.injection && (
+                            {rawOnly && (
+                                <div className="space-y-2">
+                                    <label className="block text-xs font-bold text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)]">
+                                        {availableEsters.length === 1 && <>{t(`ester.${ester}`)} · </>}
+                                        {t('field.dose_raw')}
+                                        <input
+                                            type="number" inputMode="decimal" min="0" step="any"
+                                            value={rawDose} onChange={e => handleRawChange(e.target.value)}
+                                            className="mt-2 w-full p-4 text-base bg-[var(--color-m3-surface-container)] dark:bg-[var(--color-m3-dark-surface-container-high)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] rounded-[var(--radius-lg)] focus:ring-2 focus:ring-[var(--color-m3-primary-container)] focus:border-[var(--color-m3-primary)] outline-none font-mono text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]"
+                                            placeholder="0.0"
+                                        />
+                                    </label>
+                                    {isRecordOnly(ester) && (
+                                        <p className="flex items-center gap-1.5 text-xs text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)]">
+                                            <Info size={14} className="shrink-0" /> {t('hrt.record_only')}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+
+                            {!rawOnly && route === Route.injection && (
                                 <InjectionFields
                                     ester={ester}
                                     rawDose={rawDose}
                                     e2Dose={e2Dose}
                                     onRawChange={handleRawChange}
                                     onE2Change={handleE2Change}
-                                    isInitializing={isInitializingRef.current}
+                                    isInitializing={false}
                                     route={route}
                                     lastEditedField={lastEditedField}
                                 />
                             )}
 
-                            {route === Route.oral && (
+                            {!rawOnly && route === Route.oral && (
                                 <OralFields
                                     ester={ester}
                                     rawDose={rawDose}
                                     e2Dose={e2Dose}
                                     onRawChange={handleRawChange}
                                     onE2Change={handleE2Change}
-                                    isInitializing={isInitializingRef.current}
+                                    isInitializing={false}
                                     route={route}
                                     lastEditedField={lastEditedField}
                                 />
@@ -782,13 +614,13 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                                     setCustomHoldValue={setCustomHoldValue}
                                     holdFromTheta={holdFromTheta}
                                     thetaFromHold={thetaFromHold}
-                                    isInitializing={isInitializingRef.current}
+                                    isInitializing={false}
                                     route={route}
                                     lastEditedField={lastEditedField}
                                 />
                             )}
 
-                            {route === Route.gel && (
+                            {!rawOnly && route === Route.gel && (
                                 <GelFields
                                     gelSite={gelSite}
                                     setGelSite={setGelSite}
@@ -811,7 +643,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                         </div>
 
                         {/* Injection-specific guide from mtf.wiki */}
-                        {route === Route.injection && (
+                        {!rawOnly && route === Route.injection && (
                             <div className="mt-3 space-y-3">
                                 {/* Safety Warning */}
                                 <div className="p-3 rounded-[var(--radius-lg)] border border-amber-200 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-900/15 flex gap-3">
@@ -932,7 +764,9 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
             {/* Footer Buttons */}
             <div className={`px-3 py-2.5 border-t border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] bg-[var(--color-m3-surface-container)] dark:bg-[var(--color-m3-dark-surface-container-high)] flex justify-between items-center shrink-0 transition-colors duration-300 ${isInline ? 'rounded-b-[var(--radius-xl)]' : ''}`}>
                 <button
-                    onClick={() => setShowSaveTemplateDialog(true)}
+                    title={t('template.save_title')}
+                    disabled={!validSelection}
+                    onClick={() => { if (readDose()) setShowSaveTemplateDialog(true); }}
                     className="p-2 text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] hover:text-[var(--color-m3-primary)] dark:hover:text-teal-400 hover:bg-[var(--color-m3-primary-container)]/40 dark:hover:bg-teal-900/20 rounded-[var(--radius-full)] transition-all flex items-center gap-1.5 text-xs font-bold"
                 >
                     <Bookmark size={16} />
@@ -953,7 +787,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                     <GlassButton
                         material="tinted"
                         onClick={handleSave}
-                        disabled={isSaving}
+                        disabled={isSaving || !validSelection}
                         className="bg-[var(--color-m3-primary)] dark:bg-teal-600 text-[var(--color-m3-on-primary)] font-bold text-sm shadow-[var(--shadow-m3-1)]"
                     >
                         {isSaving ? (

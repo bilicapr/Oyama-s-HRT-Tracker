@@ -1,6 +1,6 @@
 import React from 'react';
-import { Syringe, Pill, Droplet, Sticker, X, FlaskConical, Atom, Shield, Hexagon, Orbit, Dna, Shell, Triangle, Pentagon, Gem, Activity } from 'lucide-react';
-import { Route, DoseEvent, Ester, getBioavailabilityMultiplier, getToE2Factor, ExtraKey } from '../../logic';
+import { Syringe, Pill, Droplet, Sticker, X, FlaskConical, Atom, Shield, Hexagon, Orbit, Dna, Shell, Gem, SprayCan, CircleDot } from 'lucide-react';
+import { Route, DoseEvent, Ester, getBioavailabilityMultiplier, isTestosterone, isRecordOnly, ExtraKey } from '../../logic';
 import { Lang } from '../i18n/translations';
 
 export const formatDate = (date: Date, lang: Lang) => {
@@ -26,6 +26,9 @@ export const formatTime = (date: Date) => {
 export const getRouteIcon = (route: Route) => {
     switch (route) {
         case Route.injection: return <Syringe className="w-5 h-5 text-pink-400" />;
+        case Route.sc: return <Syringe className="w-5 h-5 text-sky-500" />;
+        case Route.nasal: return <SprayCan className="w-5 h-5 text-cyan-500" />;
+        case Route.pellet: return <CircleDot className="w-5 h-5 text-indigo-400" />;
         case Route.oral: return <Pill className="w-5 h-5 text-blue-500" />;
         case Route.sublingual: return <Pill className="w-5 h-5 text-teal-500" />;
         case Route.gel: return <Droplet className="w-5 h-5 text-cyan-500" />;
@@ -35,6 +38,8 @@ export const getRouteIcon = (route: Route) => {
 };
 
 export const getEsterIcon = (ester: Ester) => {
+    if (isTestosterone(ester)) return <Atom className="w-5 h-5 text-sky-500" />;
+    if (isRecordOnly(ester)) return <FlaskConical className="w-5 h-5 text-zinc-400" />;
     switch (ester) {
         case Ester.E2: return <Atom className="w-5 h-5 text-zinc-400" />;
         case Ester.CPA: return <Shield className="w-5 h-5 text-zinc-400" />;
@@ -55,8 +60,6 @@ export const getBioDoseMG = (event: DoseEvent) => {
 
 export const getRawDoseMG = (event: DoseEvent) => {
     if (event.route === Route.patchRemove) return null;
-    if (event.extras[ExtraKey.releaseRateUGPerDay]) return null;
-    const factor = getToE2Factor(event.ester);
-    if (!factor) return event.doseMG;
-    return event.doseMG / factor;
+    if (event.route === Route.patchApply && event.extras?.[ExtraKey.releaseRateUGPerDay]) return null;
+    return event.doseMG;
 };

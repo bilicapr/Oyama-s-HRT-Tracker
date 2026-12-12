@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from '../contexts/LanguageContext';
-import { LabResult } from '../../logic';
+import { HRTMode, LabResult } from '../../logic';
 import { X, FlaskConical } from 'lucide-react';
 import LabResultForm from './LabResultForm';
 import { useEscape } from '../hooks/useEscape';
 
 interface LabResultModalProps {
+    hrtMode: HRTMode;
     isOpen: boolean;
     onClose: () => void;
     onSave: (result: LabResult) => void;
@@ -13,7 +14,7 @@ interface LabResultModalProps {
     resultToEdit?: LabResult | null;
 }
 
-const LabResultModal = ({ isOpen, onClose, onSave, onDelete, resultToEdit }: LabResultModalProps) => {
+const LabResultModal = ({ hrtMode, isOpen, onClose, onSave, onDelete, resultToEdit }: LabResultModalProps) => {
     const { t } = useTranslation();
     const [isVisible, setIsVisible] = useState(false);
     const [isClosing, setIsClosing] = useState(false);
@@ -59,6 +60,8 @@ const LabResultModal = ({ isOpen, onClose, onSave, onDelete, resultToEdit }: Lab
 
                 <div className="flex-1 overflow-hidden">
                     <LabResultForm
+                        key={hrtMode}
+                        hrtMode={hrtMode}
                         resultToEdit={resultToEdit}
                         onSave={(res) => {
                             onSave(res);

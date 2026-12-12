@@ -1,24 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import DoseForm, { DoseTemplate } from './DoseForm';
 import { useEscape } from '../hooks/useEscape';
+import type { DoseEvent, HRTMode } from '../../logic';
 
 export type { DoseTemplate };
 
 interface DoseFormModalProps {
+    hrtMode: HRTMode;
     isOpen: boolean;
     onClose: () => void;
-    eventToEdit?: any;
-    onSave?: any;
-    onDelete?: any;
+    eventToEdit?: DoseEvent | null;
+    onSave: (event: DoseEvent) => void;
+    onDelete: (id: string) => void;
     templates?: DoseTemplate[];
-    onSaveTemplate?: any;
-    onDeleteTemplate?: any;
+    onSaveTemplate: (template: DoseTemplate) => void;
+    onDeleteTemplate: (id: string) => void;
 }
 
 const DoseFormModal: React.FC<DoseFormModalProps> = ({
+    hrtMode,
     isOpen,
     onClose,
-    eventToEdit,
+    eventToEdit = null,
     onSave,
     onDelete,
     templates = [],
@@ -50,10 +53,8 @@ const DoseFormModal: React.FC<DoseFormModalProps> = ({
         }
     }, isOpen);
 
-    const handleSave = (event: any) => {
-        if (onSave) {
-            onSave(event);
-        }
+    const handleSave = (event: DoseEvent) => {
+        onSave(event);
         handleClose();
     };
 
@@ -64,6 +65,7 @@ const DoseFormModal: React.FC<DoseFormModalProps> = ({
             <div className={`bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] rounded-t-[var(--radius-xl)] md:rounded-[var(--radius-xl)] shadow-[var(--shadow-m3-3)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] w-full max-w-lg md:max-w-xl h-[92vh] md:max-h-[85vh] flex flex-col overflow-hidden transition-colors duration-300 ${isClosing ? 'animate-out slide-out-to-bottom duration-250' : 'animate-in slide-in-from-bottom duration-300'}`}>
 
                 <DoseForm
+                    hrtMode={hrtMode}
                     eventToEdit={eventToEdit}
                     onSave={handleSave}
                     onDelete={onDelete}

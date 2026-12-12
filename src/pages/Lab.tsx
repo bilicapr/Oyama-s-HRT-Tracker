@@ -1,11 +1,12 @@
 import React from 'react';
 import { FlaskConical, Plus } from 'lucide-react';
-import { LabResult } from '../../logic';
+import { HRTMode, LabResult } from '../../logic';
 import { Lang } from '../i18n/translations';
 import { formatDate, formatTime } from '../utils/helpers';
-import LabResultForm from '../components/LabResultForm';
+import LabResultForm, { labUnitLabels } from '../components/LabResultForm';
 
 interface LabProps {
+    hrtMode: HRTMode;
     t: (key: string) => string;
     isQuickAddLabOpen: boolean;
     setIsQuickAddLabOpen: (isOpen: boolean) => void;
@@ -21,6 +22,7 @@ interface LabProps {
 
 const Lab: React.FC<LabProps> = ({
     t,
+    hrtMode,
     isQuickAddLabOpen,
     setIsQuickAddLabOpen,
     labResults,
@@ -40,7 +42,7 @@ const Lab: React.FC<LabProps> = ({
                         <div className="p-1.5 bg-[var(--color-m3-primary-container)] dark:bg-teal-900/20 rounded-[var(--radius-md)]">
                             <FlaskConical size={18} className="text-[var(--color-m3-primary)] dark:text-teal-400" />
                         </div>
-                        {t('lab.title')}
+                        {t('lab.title')} · {t(hrtMode === 'transmasc' ? 'hrt.testosterone' : 'label.e2')}
                     </h2>
                     <button
                         onClick={() => setIsQuickAddLabOpen(!isQuickAddLabOpen)}
@@ -57,6 +59,8 @@ const Lab: React.FC<LabProps> = ({
             {isQuickAddLabOpen && (
                 <div className="mx-6 md:mx-10 mb-6 animate-m3-container">
                     <LabResultForm
+                        key={hrtMode}
+                        hrtMode={hrtMode}
                         resultToEdit={null}
                         onSave={(res) => {
                             onSaveLabResult(res);
@@ -92,7 +96,7 @@ const Lab: React.FC<LabProps> = ({
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center justify-between mb-1">
                                             <span className="font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] text-sm truncate">
-                                                {res.concValue} {res.unit}
+                                                {res.concValue} {labUnitLabels[res.unit]}
                                             </span>
                                             <span className="font-mono text-[10px] font-bold text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] bg-[var(--color-m3-surface-container)] dark:bg-[var(--color-m3-dark-surface-container-high)]/50 px-2 py-1 rounded-[var(--radius-sm)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)]">
                                                 {formatTime(d)}

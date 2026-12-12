@@ -1,12 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { GlassButton } from './liquid-glass/glass-button';
 import { useTranslation } from '../contexts/LanguageContext';
-import { LabResult } from '../../logic';
-import { Calendar, Activity, Check, Trash2, X } from 'lucide-react';
+import { HRTMode, LabResult } from '../../logic';
+import { Calendar, Activity, Check, Trash2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import DateTimePicker from './DateTimePicker';
 
+type LabUnit = LabResult['unit'];
+const E2_UNITS: LabUnit[] = ['pmol/l', 'pg/ml'];
+const T_UNITS: LabUnit[] = ['ng/dl', 'nmol/l'];
+export const labUnitLabels: Record<LabUnit, string> = {
+    'pg/ml': 'pg/mL', 'pmol/l': 'pmol/L', 'ng/dl': 'ng/dL', 'nmol/l': 'nmol/L'
+};
+
 interface LabResultFormProps {
+    hrtMode: HRTMode;
     resultToEdit?: LabResult | null;
     onSave: (result: LabResult) => void;
     onCancel: () => void;
@@ -14,13 +22,14 @@ interface LabResultFormProps {
     isInline?: boolean;
 }
 
-const LabResultForm: React.FC<LabResultFormProps> = ({ resultToEdit, onSave, onCancel, onDelete, isInline = false }) => {
+const LabResultForm: React.FC<LabResultFormProps> = ({ hrtMode, resultToEdit, onSave, onDelete, isInline = false }) => {
     const { t } = useTranslation();
     const [date, setDate] = useState("");
     const [time, setTime] = useState("");
     const [value, setValue] = useState("");
-    const [unit, setUnit] = useState<'pg/ml' | 'pmol/l'>('pmol/l');
-    const [note, setNote] = useState("");
+    const isT = resultToEdit ? T_UNITS.includes(resultToEdit.unit) : hrtMode === 'transmasc';
+    const units = isT ? T_UNITS : E2_UNITS;
+    const [unit, setUnit] = useState<LabUnit>(resultToEdit?.unit ?? units[0]);
     const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
     const toLocalDateString = (d: Date) => {
@@ -48,10 +57,9 @@ const LabResultForm: React.FC<LabResultFormProps> = ({ resultToEdit, onSave, onC
             setDate(toLocalDateString(now));
             setTime(toLocalTimeString(now));
             setValue("");
-            setUnit('pmol/l');
-            setNote("");
+            setUnit(units[0]);
         }
-    }, [resultToEdit]);
+    }, [resultToEdit, units]);
 
     const handleSave = () => {
         if (!date || !time || !value) return;
@@ -60,9 +68,10 @@ const LabResultForm: React.FC<LabResultFormProps> = ({ resultToEdit, onSave, onC
         const timeH = new Date(dateTimeStr).getTime() / 3600000;
         const numValue = parseFloat(value);
 
-        if (isNaN(numValue) || numValue < 0) return;
+        if (!Number.isFinite(timeH) || !Number.isFinite(numValue) || numValue < 0 || !units.includes(unit)) return;
 
         const newResult: LabResult = {
+            ...resultToEdit,
             id: resultToEdit?.id || uuidv4(),
             timeH,
             concValue: numValue,
@@ -128,13 +137,16 @@ const LabResultForm: React.FC<LabResultFormProps> = ({ resultToEdit, onSave, onC
                 <div className="space-y-3">
                     <label className="text-sm font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] flex items-center gap-2">
                         <Activity size={16} className="text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)]" />
-                        {t('lab.value')}
+                        {t(isT ? 'hrt.testosterone' : 'lab.value')}
                     </label>
                     <div className="flex gap-3">
-                        <div className="relative flex-1">
+                        <div className="relative min-w-0 flex-1">
                             <input
                                 type="number"
                                 inputMode="decimal"
+                                aria-label={t(isT ? 'hrt.testosterone' : 'lab.value')}
+                                min="0"
+                                step="any"
                                 placeholder="0.0"
                                 value={value}
                                 onChange={(e) => setValue(e.target.value)}
@@ -142,18 +154,17 @@ const LabResultForm: React.FC<LabResultFormProps> = ({ resultToEdit, onSave, onC
                             />
                         </div>
                         <div className="flex bg-[var(--color-m3-surface-container)] dark:bg-[var(--color-m3-dark-surface-container-high)] rounded-[var(--radius-md)] p-1 border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)]">
-                            <button
-                                onClick={() => setUnit('pmol/l')}
-                                className={`px-4 py-3.5 rounded-[var(--radius-sm)] text-sm font-bold transition-all ${unit === 'pmol/l' ? 'bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] text-[var(--color-m3-primary)] dark:text-teal-400 shadow-sm' : 'text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] hover:text-[var(--color-m3-on-surface)]'}`}
-                            >
-                                pmol/L
-                            </button>
-                            <button
-                                onClick={() => setUnit('pg/ml')}
-                                className={`px-4 py-3.5 rounded-[var(--radius-sm)] text-sm font-bold transition-all ${unit === 'pg/ml' ? 'bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] text-[var(--color-m3-primary)] dark:text-teal-400 shadow-sm' : 'text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] hover:text-[var(--color-m3-on-surface)]'}`}
-                            >
-                                pg/mL
-                            </button>
+                            {units.map(option => (
+                                <button
+                                    key={option}
+                                    type="button"
+                                    aria-pressed={unit === option}
+                                    onClick={() => setUnit(option)}
+                                    className={`px-2.5 sm:px-4 py-3.5 rounded-[var(--radius-sm)] text-sm font-bold transition-all ${unit === option ? 'bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] text-[var(--color-m3-primary)] dark:text-teal-400 shadow-sm' : 'text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] hover:text-[var(--color-m3-on-surface)]'}`}
+                                >
+                                    {labUnitLabels[option]}
+                                </button>
+                            ))}
                         </div>
                     </div>
                 </div>
@@ -174,7 +185,7 @@ const LabResultForm: React.FC<LabResultFormProps> = ({ resultToEdit, onSave, onC
                     <GlassButton
                         material="tinted"
                         onClick={handleSave}
-                        disabled={!value || !date || !time}
+                        disabled={!value || !date || !time || !Number.isFinite(Number(value)) || Number(value) < 0}
                         className="bg-[var(--color-m3-primary)] dark:bg-teal-600 text-[var(--color-m3-on-primary)] font-bold text-base shadow-[var(--shadow-m3-1)]"
                     >
                         <Check size={18} />

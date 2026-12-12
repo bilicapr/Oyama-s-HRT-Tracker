@@ -8,9 +8,15 @@ const GithubMark = ({ className, size = 18 }: { className?: string; size?: numbe
 );
 import CustomSelect from '../components/CustomSelect';
 import { Lang } from '../i18n/translations';
-import { DoseEvent } from '../../logic';
+import { BIRTH_YEAR_MIN, isPlausibleBirthYear } from '../domain/constants';
+import { ageModelInfo } from '../domain/features/popPK';
+import { DoseEvent, HRTMode } from '../../logic';
 
 interface SettingsProps {
+    hrtMode: HRTMode;
+    setHrtMode: (mode: HRTMode) => void;
+    birthYear: number | null;
+    setBirthYear: (year: number | null) => void;
     t: (key: string) => string;
     lang: Lang;
     setLang: (lang: Lang) => void;
@@ -34,7 +40,7 @@ const Settings: React.FC<SettingsProps> = ({
     lang,
     setLang,
     theme,
-    setTheme,
+    setTheme, hrtMode, setHrtMode, birthYear, setBirthYear,
     languageOptions,
     setIsImportModalOpen,
     onSaveDosages,
@@ -47,6 +53,10 @@ const Settings: React.FC<SettingsProps> = ({
     weight,
     setIsWeightModalOpen,
 }) => {
+    const [year, setYear] = React.useState(String(birthYear ?? ''));
+    React.useEffect(() => setYear(String(birthYear ?? '')), [birthYear]);
+    const invalidYear = !!year && !isPlausibleBirthYear(Number(year));
+    const age = ageModelInfo(birthYear, Date.now() / 3600000);
     return (
         <div className="relative space-y-5 pt-6 pb-24">
             <div className="px-6 md:px-10">
@@ -86,6 +96,32 @@ const Settings: React.FC<SettingsProps> = ({
                         />
                     </div>
 
+                    <fieldset className="text-sm space-y-2 text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]">
+                        <legend className="font-semibold">{t('hrt.mode')}</legend>
+                        <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/5 dark:bg-white/10 p-1">
+                            {(['transfem', 'transmasc'] as const).map(mode => (
+                                <button key={mode} aria-pressed={hrtMode === mode} onClick={() => setHrtMode(mode)}
+                                    className="rounded-lg p-2 text-sm font-medium aria-pressed:bg-[var(--color-m3-primary)] dark:aria-pressed:bg-teal-700 aria-pressed:text-white">
+                                    {t('hrt.' + mode)}
+                                </button>
+                            ))}
+                        </div>
+                        <p className="text-xs opacity-80">{t('hrt.scope')}</p>
+                        <label className="flex gap-3 justify-between items-center pt-2">
+                            {t('hrt.birth_year')}
+                            <input type="text" inputMode="numeric" maxLength={4} placeholder="YYYY" value={year} aria-invalid={invalidYear}
+                                className="w-24 text-center rounded-lg bg-black/5 dark:bg-white/10 p-2 font-mono"
+                                onChange={e => {
+                                    const value = e.target.value.trim();
+                                    setYear(value);
+                                    if (!value) setBirthYear(null);
+                                    else if (/^\d{4}$/.test(value) && isPlausibleBirthYear(Number(value))) setBirthYear(Number(value));
+                                }} />
+                        </label>
+                        {invalidYear ? <p role="alert" className="text-xs text-red-500">{BIRTH_YEAR_MIN} – {new Date().getFullYear()}</p> :
+                            <p className="text-xs opacity-80">{age.ageYears === null ? t('hrt.no_age') : t('hrt.age') + ': ' + Math.max(0, Math.floor(age.ageYears))}</p>}
+                        {age.isExtrapolated && <p className="text-xs text-amber-700 dark:text-amber-300">{t('hrt.extrapolated')}</p>}
+                    </fieldset>
                     <div className="pt-3 border-t border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)]">
                         <button
                             onClick={() => setIsWeightModalOpen(true)}

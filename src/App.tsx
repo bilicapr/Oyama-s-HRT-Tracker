@@ -32,6 +32,7 @@ import { GlassStyles } from './components/liquid-glass/glass-layer';
 import Home from './pages/Home';
 import History from './pages/History';
 import Lab from './pages/Lab';
+import ProtocolPage from './pages/Protocol';
 import Settings from './pages/Settings';
 import Account from './pages/Account';
 import Admin from './pages/Admin';
@@ -47,6 +48,7 @@ const AppContent = () => {
         weight, setWeight,
         labResults, setLabResults,
         doseTemplates, setDoseTemplates,
+        protocols, activeProtocols, activeEvents, activeLabs, hrtMode, setHrtMode, birthYear, setBirthYear,
         simulation,
         currentTime,
         calibrationFn,
@@ -58,6 +60,7 @@ const AppContent = () => {
         addEvent, updateEvent, deleteEvent, clearAllEvents,
         addLabResult, updateLabResult, deleteLabResult, clearLabResults,
         addTemplate, deleteTemplate,
+        saveProtocol, deleteProtocol, logProtocol,
         processImportedData
     } = useAppData(showDialog, token);
 
@@ -214,7 +217,7 @@ const AppContent = () => {
 
 
     const handleSaveDosages = () => {
-        if (events.length === 0 && labResults.length === 0) {
+        if (!events.length && !labResults.length && !protocols.length && !doseTemplates.length) {
             showDialog('alert', t('drawer.empty_export'));
             return;
         }
@@ -222,7 +225,7 @@ const AppContent = () => {
     };
 
     const handleQuickExport = () => {
-        if (events.length === 0 && labResults.length === 0) {
+        if (!events.length && !labResults.length && !protocols.length && !doseTemplates.length) {
             showDialog('alert', t('drawer.empty_export'));
             return;
         }
@@ -231,7 +234,8 @@ const AppContent = () => {
             weight: weight,
             events: events,
             labResults: labResults,
-            doseTemplates: doseTemplates
+            doseTemplates: doseTemplates,
+            protocols, hrtMode, birthYear
         };
         const json = JSON.stringify(exportData, null, 2);
         navigator.clipboard.writeText(json).then(() => {
@@ -258,7 +262,8 @@ const AppContent = () => {
             weight: weight,
             events: events,
             labResults: labResults,
-            doseTemplates: doseTemplates
+            doseTemplates: doseTemplates,
+            protocols, hrtMode, birthYear
         };
         const json = JSON.stringify(exportData, null, 2);
 
@@ -299,15 +304,16 @@ const AppContent = () => {
                 >
                     {currentView === 'home' && (
                         <Home
+                            hrtMode={hrtMode}
                             t={t}
                             currentLevel={currentLevel}
                             currentAntiandrogens={currentAntiandrogens}
                             currentStatus={currentStatus}
-                            events={events}
+                            events={activeEvents}
                             weight={weight}
                             setIsWeightModalOpen={setIsWeightModalOpen}
                             simulation={simulation}
-                            labResults={labResults}
+                            labResults={activeLabs}
                             onEditEvent={handleEditEvent}
                             calibrationFn={calibrationFn}
                             theme={theme}
@@ -316,7 +322,10 @@ const AppContent = () => {
 
                     {currentView === 'history' && (
                         <History
+                            hrtMode={hrtMode}
                             t={t}
+                            protocols={activeProtocols}
+                            onLogProtocol={logProtocol}
                             isQuickAddOpen={isQuickAddOpen}
                             setIsQuickAddOpen={setIsQuickAddOpen}
                             doseTemplates={doseTemplates}
@@ -332,12 +341,25 @@ const AppContent = () => {
                         />
                     )}
 
+                    {currentView === 'protocol' && (
+                        <ProtocolPage
+                            hrtMode={hrtMode}
+                            t={t}
+                            protocols={activeProtocols}
+                            onSaveProtocol={saveProtocol}
+                            onDeleteProtocol={deleteProtocol}
+                            onLogProtocol={logProtocol}
+                            currentTime={currentTime}
+                        />
+                    )}
+
                     {currentView === 'lab' && (
                         <Lab
+                            hrtMode={hrtMode}
                             t={t}
                             isQuickAddLabOpen={isQuickAddLabOpen}
                             setIsQuickAddLabOpen={setIsQuickAddLabOpen}
-                            labResults={labResults}
+                            labResults={activeLabs}
                             onSaveLabResult={r => {
                                 if (labResults.find(prev => prev.id === r.id)) updateLabResult(r);
                                 else addLabResult(r);
@@ -353,17 +375,21 @@ const AppContent = () => {
 
                     {currentView === 'settings' && (
                         <Settings
+                            hrtMode={hrtMode}
                             t={t}
                             lang={lang}
                             setLang={setLang}
                             theme={theme}
+                            setHrtMode={setHrtMode}
+                            birthYear={birthYear}
+                            setBirthYear={setBirthYear}
                             setTheme={setTheme}
                             languageOptions={languageOptions}
                             setIsImportModalOpen={setIsImportModalOpen}
                             onSaveDosages={handleSaveDosages}
                             onQuickExport={handleQuickExport}
                             onClearAllEvents={clearAllEvents}
-                            events={events}
+                            events={activeEvents}
                             showDialog={showDialog}
                             setIsDisclaimerOpen={setIsDisclaimerOpen}
                             appVersion={APP_VERSION}
@@ -427,6 +453,7 @@ const AppContent = () => {
             </div>
 
             <ExportModal
+                hasTemplates={!!(protocols.length || doseTemplates.length)}
                 isOpen={isExportModalOpen}
                 onClose={() => setIsExportModalOpen(false)}
                 onExport={handleExportConfirm}
@@ -455,6 +482,7 @@ const AppContent = () => {
             />
 
             <DoseFormModal
+                hrtMode={hrtMode}
                 isOpen={isFormOpen}
                 onClose={() => setIsFormOpen(false)}
                 eventToEdit={editingEvent}
@@ -480,6 +508,7 @@ const AppContent = () => {
             />
 
             <LabResultModal
+                hrtMode={hrtMode}
                 isOpen={isLabModalOpen}
                 onClose={() => setIsLabModalOpen(false)}
                 onSave={r => {

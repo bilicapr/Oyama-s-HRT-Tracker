@@ -1,11 +1,15 @@
-import React from 'react';
-import { Activity, Plus } from 'lucide-react';
-import { DoseEvent, Route, Ester, ExtraKey, getToE2Factor, isAntiandrogen } from '../../logic';
+import React, { useState } from 'react';
+import { Activity, Bookmark, Plus } from 'lucide-react';
+import { DoseEvent, Route, Ester, Protocol, HRTMode, getToE2Factor, isAntiandrogen, isTestosterone, isRecordOnly } from '../../logic';
 import { formatTime, getRouteIcon } from '../utils/helpers';
+import { ProtocolReview, patchRate } from '../components/ProtocolForm';
 import DoseForm from '../components/DoseForm';
 import { DoseTemplate } from '../components/DoseFormModal';
 
 interface HistoryProps {
+    hrtMode: HRTMode;
+    protocols: Protocol[];
+    onLogProtocol: (protocol: Protocol, timeH: number) => void;
     t: (key: string) => string;
     isQuickAddOpen: boolean;
     setIsQuickAddOpen: (isOpen: boolean) => void;
@@ -20,6 +24,9 @@ interface HistoryProps {
 
 const History: React.FC<HistoryProps> = ({
     t,
+    hrtMode,
+    protocols,
+    onLogProtocol,
     isQuickAddOpen,
     setIsQuickAddOpen,
     doseTemplates,
@@ -30,6 +37,9 @@ const History: React.FC<HistoryProps> = ({
     groupedEvents,
     onEditEvent
 }) => {
+    const [reviewId, setReviewId] = useState<string | null>(null);
+    const review = protocols.find(p => p.id === reviewId);
+
     return (
         <div className="relative space-y-6 pt-6 pb-24">
             <div className="px-6 md:px-10">
@@ -49,7 +59,11 @@ const History: React.FC<HistoryProps> = ({
                     </div>
                     {/* M3 FAB Small */}
                     <button
-                        onClick={() => setIsQuickAddOpen(!isQuickAddOpen)}
+                        aria-label={t(isQuickAddOpen ? 'btn.cancel' : 'timeline.add_title')}
+                        onClick={() => {
+                            setReviewId(null);
+                            setIsQuickAddOpen(!isQuickAddOpen);
+                        }}
                         className={`inline-flex items-center justify-center w-11 h-11 rounded-[var(--radius-lg)] shadow-[var(--shadow-m3-2)] transition-all duration-500 m3-state-layer ${isQuickAddOpen
                             ? 'bg-[var(--color-m3-surface-container-highest)] dark:bg-[var(--color-m3-dark-surface-container-highest)] text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] rotate-45'
                             : 'bg-[var(--color-m3-primary-container)] dark:bg-teal-900/40 text-[var(--color-m3-primary)] dark:text-teal-400 hover:shadow-[var(--shadow-m3-3)]'
@@ -60,9 +74,41 @@ const History: React.FC<HistoryProps> = ({
                 </div>
             </div>
 
+            {protocols.length > 0 && (
+                <section className="mx-6 md:mx-10 space-y-3 text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]">
+                    <label className="flex items-center gap-2 text-sm font-bold">
+                        <Bookmark size={16} className="shrink-0 text-[var(--color-m3-primary)] dark:text-teal-400" />
+                        <span>{t('protocol.use')}</span>
+                        <select
+                            className="min-w-0 flex-1 rounded-[var(--radius-md)] p-3 bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)]"
+                            value={review?.id ?? ''}
+                            onChange={event => setReviewId(event.target.value || null)}
+                        >
+                            <option value="">{t('protocol.title')}</option>
+                            {protocols.map(p => <option key={p.id} value={p.id}>{p.name} ({p.items.length})</option>)}
+                        </select>
+                    </label>
+                    {review && (
+                        <div className="rounded-[var(--radius-xl)] p-4 bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)]">
+                            <h3 className="text-sm font-bold break-words">{review.name}</h3>
+                            {review.note && <p className="text-xs break-words">{review.note}</p>}
+                            <ProtocolReview
+                                key={review.id}
+                                protocol={review}
+                                hrtMode={hrtMode}
+                                onLogProtocol={onLogProtocol}
+                                onCancel={() => setReviewId(null)}
+                            />
+                        </div>
+                    )}
+                </section>
+            )}
+
             {isQuickAddOpen && (
                 <div className="mx-6 md:mx-10 mb-6 animate-m3-container">
                     <DoseForm
+                        key={hrtMode}
+                        hrtMode={hrtMode}
                         eventToEdit={null}
                         onSave={(e) => {
                             onSaveEvent(e);
@@ -105,8 +151,8 @@ const History: React.FC<HistoryProps> = ({
                                         {getRouteIcon(ev.route)}
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <div className="flex items-center justify-between mb-1">
-                                            <span className="font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] text-sm truncate">
+                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                            <span className="font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] text-sm break-words min-w-0">
                                                 {ev.route === Route.patchRemove ? t('route.patchRemove') : t(`ester.${ev.ester}`)}
                                             </span>
                                             <span className="font-mono text-[10px] font-bold text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)]">
@@ -114,23 +160,24 @@ const History: React.FC<HistoryProps> = ({
                                             </span>
                                         </div>
                                         <div className="text-xs text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] font-medium space-y-0.5">
-                                            <div className="flex items-center gap-2">
-                                                <span className="truncate">{t(`route.${ev.route}`)}</span>
-                                                {ev.extras[ExtraKey.releaseRateUGPerDay] && (
-                                                    <>
-                                                        <span className="text-[var(--color-m3-outline)] dark:text-[var(--color-m3-dark-outline)]">•</span>
-                                                        <span className="text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]">{`${ev.extras[ExtraKey.releaseRateUGPerDay]} µg/d`}</span>
-                                                    </>
-                                                )}
-                                            </div>
-                                            {ev.route !== Route.patchRemove && !ev.extras[ExtraKey.releaseRateUGPerDay] && (
-                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]">
-                                                    <span>{`${ev.doseMG.toFixed(2)} mg`}</span>
-                                                    {ev.ester !== Ester.E2 && !isAntiandrogen(ev.ester) && (
-                                                        <span className="text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] text-[10px]">
+                                            {ev.route !== Route.patchRemove && (
+                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                    <span>{t(`route.${ev.route}`)}</span>
+                                                    <bdi className="font-semibold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]">
+                                                        {patchRate(ev) !== undefined ? patchRate(ev) + ' µg/d' : ev.doseMG + ' mg'}
+                                                    </bdi>
+                                                    {isRecordOnly(ev.ester) && <span>{t('hrt.record_only')}</span>}
+                                                    {ev.ester !== Ester.E2 && !isAntiandrogen(ev.ester) && !isTestosterone(ev.ester) && !isRecordOnly(ev.ester) && (
+                                                        <span className="text-[10px]">
                                                             {`(${t('label.e2')} eq: ${(ev.doseMG * getToE2Factor(ev.ester)).toFixed(2)} mg)`}
                                                         </span>
                                                     )}
+                                                </div>
+                                            )}
+                                            {ev.protocolName && (
+                                                <div className="flex items-center gap-1">
+                                                    <Bookmark size={12} className="shrink-0" />
+                                                    <span className="break-words min-w-0">{ev.protocolName}</span>
                                                 </div>
                                             )}
                                         </div>

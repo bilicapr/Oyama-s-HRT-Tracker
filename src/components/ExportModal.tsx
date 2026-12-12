@@ -6,7 +6,7 @@ import { exportToCSV, exportToPDF } from '../services/export';
 import CustomSelect from './CustomSelect';
 import { useEscape } from '../hooks/useEscape';
 
-const ExportModal = ({ isOpen, onClose, onExport, events, labResults, weight }: { isOpen: boolean, onClose: () => void, onExport: (encrypt: boolean, password?: string) => void, events: DoseEvent[], labResults: LabResult[], weight: number }) => {
+const ExportModal = ({ isOpen, onClose, onExport, events, labResults, weight, hasTemplates }: { hasTemplates: boolean, isOpen: boolean, onClose: () => void, onExport: (encrypt: boolean, password?: string) => void, events: DoseEvent[], labResults: LabResult[], weight: number }) => {
     const { t, lang } = useTranslation();
     const [exportMode, setExportMode] = useState<'json' | 'encrypted'>('json');
     const [password, setPassword] = useState('');
@@ -59,7 +59,7 @@ const ExportModal = ({ isOpen, onClose, onExport, events, labResults, weight }: 
 
                 {/* Scrollable Content */}
                 <div className="flex-1 overflow-y-auto min-h-0 px-6 space-y-4 [&::-webkit-scrollbar]:hidden scrollbar-none">
-                    {hasData ? (
+                    {hasData || hasTemplates ? (
                         <>
                             <div className="space-y-2">
                                 <label className="text-sm font-bold text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] ml-1">
