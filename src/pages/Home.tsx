@@ -1,13 +1,13 @@
 import React from 'react';
 import { Info } from 'lucide-react';
-import { DoseEvent, SimulationResult, LabResult } from '../../logic';
+import { DoseEvent, SimulationResult, LabResult, Ester, ANTIANDROGEN_ESTERS, getAntiandrogenInfo } from '../../logic';
 import ResultChart from '../components/ResultChart';
 import EstimateInfoModal from '../components/EstimateInfoModal';
 
 interface HomeProps {
     t: (key: string) => string;
     currentLevel: number;
-    currentCPA: number;
+    currentAntiandrogens: Partial<Record<Ester, number>>;
     currentStatus: { label: string, color: string, bg: string, border: string } | null;
     events: DoseEvent[];
     weight: number;
@@ -22,7 +22,7 @@ interface HomeProps {
 const Home: React.FC<HomeProps> = ({
     t,
     currentLevel,
-    currentCPA,
+    currentAntiandrogens,
     currentStatus,
     events,
     weight,
@@ -35,6 +35,19 @@ const Home: React.FC<HomeProps> = ({
 }) => {
     const isDarkMode = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     const [isEstimateInfoOpen, setIsEstimateInfoOpen] = React.useState(false);
+
+    const aaToShow = React.useMemo(() => {
+        const present = ANTIANDROGEN_ESTERS.filter(ester => events.some(e => e.ester === ester));
+        return present.length > 0 ? present : [Ester.CPA];
+    }, [events]);
+
+    const totalCards = aaToShow.length + 1;
+
+    const formatAA = (value: number) => {
+        if (value >= 100) return value.toFixed(0);
+        if (value >= 10) return value.toFixed(1);
+        return value.toFixed(2);
+    };
 
     return (
         <>
@@ -68,10 +81,7 @@ const Home: React.FC<HomeProps> = ({
                         </div>
 
                         {/* Blood Levels Grid */}
-                        <div className="grid grid-cols-2 gap-6 md:gap-8 relative">
-                            {/* Vertical Divider */}
-                            <div className="absolute top-1 bottom-1 left-1/2 w-px bg-[var(--color-m3-outline-variant)] dark:bg-[var(--color-m3-dark-outline-variant)] -translate-x-1/2 hidden md:block" />
-
+                        <div className={`grid grid-cols-2 gap-6 md:gap-8 ${totalCards >= 4 ? 'lg:grid-cols-4' : totalCards === 3 ? 'lg:grid-cols-3' : ''}`}>
                             {/* E2 Display */}
                             <div className="space-y-2">
                                 <div className="flex items-center gap-2 text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)]">
@@ -92,25 +102,32 @@ const Home: React.FC<HomeProps> = ({
                                 </div>
                             </div>
 
-                            {/* CPA Display */}
-                            <div className="space-y-2">
-                                <div className="flex items-center gap-2 text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)]">
-                                    <div className="w-3 h-3 rounded-full bg-[#8b5cf6] shadow-sm" />
-                                    <span className="font-display font-bold text-xs md:text-sm tracking-tight">{t('label.cpa')}</span>
-                                </div>
-                                <div className="flex items-baseline gap-2">
-                                    {currentCPA > 0 ? (
-                                        <>
-                                            <span className="font-display text-3xl md:text-5xl font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] tracking-tighter">
-                                                {currentCPA.toFixed(0)}
-                                            </span>
-                                            <span className="text-xs md:text-sm font-semibold text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] mb-0.5">ng/mL</span>
-                                        </>
-                                    ) : (
-                                        <span className="font-display text-3xl md:text-5xl font-bold text-[var(--color-m3-outline-variant)] dark:text-[var(--color-m3-dark-outline-variant)] tracking-tighter">--</span>
-                                    )}
-                                </div>
-                            </div>
+                            {/* Antiandrogen Displays */}
+                            {aaToShow.map(ester => {
+                                const info = getAntiandrogenInfo(ester);
+                                if (!info) return null;
+                                const value = currentAntiandrogens[ester] ?? 0;
+                                return (
+                                    <div key={ester} className="space-y-2">
+                                        <div className="flex items-center gap-2 text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)]">
+                                            <div className="w-3 h-3 rounded-full shadow-sm" style={{ backgroundColor: info.color }} />
+                                            <span className="font-display font-bold text-xs md:text-sm tracking-tight">{t(`ester.${ester}`)}</span>
+                                        </div>
+                                        <div className="flex items-baseline gap-2">
+                                            {value > 0 ? (
+                                                <>
+                                                    <span className="font-display text-3xl md:text-5xl font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] tracking-tighter">
+                                                        {formatAA(value)}
+                                                    </span>
+                                                    <span className="text-xs md:text-sm font-semibold text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] mb-0.5">{info.unit}</span>
+                                                </>
+                                            ) : (
+                                                <span className="font-display text-3xl md:text-5xl font-bold text-[var(--color-m3-outline-variant)] dark:text-[var(--color-m3-dark-outline-variant)] tracking-tighter">--</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
                         </div>
                     </div>
                 </div>

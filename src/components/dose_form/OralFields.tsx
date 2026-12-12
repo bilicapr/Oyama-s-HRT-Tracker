@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext';
-import { Route, Ester, getToE2Factor } from '../../../logic';
+import { Route, Ester, getToE2Factor, isAntiandrogen } from '../../../logic';
 
 interface OralFieldsProps {
     ester: Ester;
@@ -37,7 +37,7 @@ const OralFields: React.FC<OralFieldsProps> = ({
     return (
         <div className="grid grid-cols-2 gap-4">
             {(ester !== Ester.E2) && (
-                <div className={`space-y-2 ${(ester === Ester.EV && route === Route.oral) || ester === Ester.CPA ? 'col-span-2' : ''}`}>
+                <div className={`space-y-2 ${(ester === Ester.EV && route === Route.oral) || isAntiandrogen(ester) ? 'col-span-2' : ''}`}>
                     <label className="block text-xs font-bold text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] uppercase tracking-wider">{t('field.dose_raw')}</label>
                     <input
                         type="number" inputMode="decimal"
@@ -50,7 +50,7 @@ const OralFields: React.FC<OralFieldsProps> = ({
                 </div>
             )}
 
-            {!(ester === Ester.EV && route === Route.oral) && ester !== Ester.CPA && (
+            {!(ester === Ester.EV && route === Route.oral) && !isAntiandrogen(ester) && (
                 <div className={`space-y-2 ${(ester === Ester.E2) ? "col-span-2" : ""}`}>
                     <label className="block text-xs font-bold text-[var(--color-m3-accent)] uppercase tracking-wider">
                         {t('field.dose_e2')}

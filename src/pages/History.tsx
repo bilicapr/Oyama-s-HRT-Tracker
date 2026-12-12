@@ -1,6 +1,6 @@
 import React from 'react';
 import { Activity, Plus } from 'lucide-react';
-import { DoseEvent, Route, Ester, ExtraKey, getToE2Factor } from '../../logic';
+import { DoseEvent, Route, Ester, ExtraKey, getToE2Factor, isAntiandrogen } from '../../logic';
 import { formatTime, getRouteIcon } from '../utils/helpers';
 import DoseForm from '../components/DoseForm';
 import { DoseTemplate } from '../components/DoseFormModal';
@@ -126,7 +126,7 @@ const History: React.FC<HistoryProps> = ({
                                             {ev.route !== Route.patchRemove && !ev.extras[ExtraKey.releaseRateUGPerDay] && (
                                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]">
                                                     <span>{`${ev.doseMG.toFixed(2)} mg`}</span>
-                                                    {ev.ester !== Ester.E2 && ev.ester !== Ester.CPA && (
+                                                    {ev.ester !== Ester.E2 && !isAntiandrogen(ev.ester) && (
                                                         <span className="text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] text-[10px]">
                                                             {`(${t('label.e2')} eq: ${(ev.doseMG * getToE2Factor(ev.ester)).toFixed(2)} mg)`}
                                                         </span>

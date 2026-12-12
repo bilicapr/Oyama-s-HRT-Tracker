@@ -49,7 +49,7 @@ const AppContent = () => {
         currentTime,
         calibrationFn,
         currentLevel,
-        currentCPA,
+        currentAntiandrogens,
         currentStatus,
         groupedEvents,
         syncStatus,
@@ -277,7 +277,7 @@ const AppContent = () => {
                         <Home
                             t={t}
                             currentLevel={currentLevel}
-                            currentCPA={currentCPA}
+                            currentAntiandrogens={currentAntiandrogens}
                             currentStatus={currentStatus}
                             events={events}
                             weight={weight}

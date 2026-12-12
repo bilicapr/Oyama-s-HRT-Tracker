@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from '../contexts/LanguageContext';
 import { formatDate, formatTime } from '../utils/helpers';
-import { SimulationResult, DoseEvent, interpolateConcentration, interpolateConcentration_E2, interpolateConcentration_CPA, LabResult, convertToPgMl } from '../../logic';
+import { SimulationResult, DoseEvent, Ester, interpolateConcentration_E2, interpolateConcentration_AA, isAntiandrogen, ANTIANDROGEN_ESTERS, getAntiandrogenInfo, LabResult, convertToPgMl } from '../../logic';
 import { Activity, RotateCcw, Info, FlaskConical } from 'lucide-react';
 import {
     XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Area, AreaChart, ComposedChart, Scatter, Brush, Line
@@ -35,7 +35,7 @@ const CustomTooltip = ({ active, payload, label, t, lang, isDarkMode }: any) => 
 
         const dataPoint = payload[0].payload;
         const concE2 = dataPoint.concE2;
-        const concCPA = dataPoint.concCPA; // Already in ng/mL
+        const concAA = dataPoint.aa;
 
         return (
             <div className="bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] backdrop-blur-sm px-3 py-2 rounded-[var(--radius-md)] border border-[var(--color-m3-outline-variant)]/30 dark:border-[var(--color-m3-dark-outline-variant)]/30 shadow-[var(--shadow-m3-1)]">
@@ -51,13 +51,13 @@ const CustomTooltip = ({ active, payload, label, t, lang, isDarkMode }: any) => 
                         <span className="text-[10px] font-bold text-pink-300 dark:text-pink-600">pg/mL</span>
                     </div>
                 )}
-                {concCPA !== undefined && concCPA !== null && (
+                {concAA !== undefined && concAA !== null && dataPoint.aaLabel && (
                     <div className="flex items-baseline gap-1 mt-0.5">
-                        <span className="text-[9px] font-bold text-purple-400">{t('label.cpa_chart')}:</span>
-                        <span className="text-sm font-black text-purple-600 dark:text-purple-400 tracking-tight">
-                            {concCPA.toFixed(1)}
+                        <span className="text-[9px] font-bold" style={{ color: dataPoint.aaColor }}>{dataPoint.aaLabel}:</span>
+                        <span className="text-sm font-black tracking-tight" style={{ color: dataPoint.aaColor }}>
+                            {concAA.toFixed(concAA >= 10 ? 1 : 2)}
                         </span>
-                        <span className="text-[10px] font-bold text-purple-300 dark:text-purple-600">ng/mL</span>
+                        <span className="text-[10px] font-bold" style={{ color: dataPoint.aaColor }}>{dataPoint.aaUnit}</span>
                     </div>
                 )}
             </div>
@@ -71,27 +71,49 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
     const containerRef = useRef<HTMLDivElement>(null);
     const [xDomain, setXDomain] = useState<[number, number] | null>(null);
     const initializedRef = useRef(false);
+    const [selectedAA, setSelectedAA] = useState<Ester | null>(null);
 
-    // Auto-detect if we have E2 or CPA data
-    const hasE2Data = useMemo(() => events.some(e => e.ester !== 'CPA'), [events]);
-    const hasCPAData = useMemo(() => events.some(e => e.ester === 'CPA'), [events]);
+    const availableAAs = useMemo(
+        () => ANTIANDROGEN_ESTERS.filter(ester => events.some(e => e.ester === ester)),
+        [events]
+    );
+
+    useEffect(() => {
+        if (availableAAs.length === 0) {
+            if (selectedAA !== null) setSelectedAA(null);
+            return;
+        }
+        if (!selectedAA || !availableAAs.includes(selectedAA)) {
+            setSelectedAA(availableAAs[0]);
+        }
+    }, [availableAAs, selectedAA]);
+
+    const aaInfo = selectedAA ? getAntiandrogenInfo(selectedAA) : undefined;
+
+    // Auto-detect if we have E2 or antiandrogen data
+    const hasE2Data = useMemo(() => events.some(e => !isAntiandrogen(e.ester)), [events]);
+    const hasAAData = !!selectedAA && !!aaInfo;
 
     const data = useMemo(() => {
         if (!sim || sim.timeH.length === 0) return [];
-        return sim.timeH.map((t, i) => {
-            const timeMs = t * 3600000;
-            const scale = calibrationFn(t);
-            // Only apply calibration to E2, not CPA (lab results only measure E2)
+        const aaSeries = selectedAA ? sim.concAA?.[selectedAA] : undefined;
+        return sim.timeH.map((timeH, i) => {
+            const timeMs = timeH * 3600000;
+            const scale = calibrationFn(timeH);
+            // Only apply calibration to E2 (lab results only measure E2)
             const calibratedE2 = sim.concPGmL_E2[i] * scale; // pg/mL
-            const rawCPA_ngmL = sim.concPGmL_CPA[i]; // ng/mL
+            const aa = aaSeries?.[i] ?? 0; // native unit of the selected drug
             return {
                 time: timeMs,
                 concE2: calibratedE2, // pg/mL for left Y-axis
-                concCPA: rawCPA_ngmL, // ng/mL for right Y-axis
-                conc: calibratedE2 // For overview chart
+                aa, // ng/mL or µg/mL for right Y-axis
+                aaLabel: selectedAA ? t(`ester.${selectedAA}`) : '',
+                aaUnit: aaInfo?.unit ?? '',
+                aaColor: aaInfo?.color ?? '#8b5cf6',
+                conc: calibratedE2 > 0 ? calibratedE2 : aa // For overview chart
             };
         });
-    }, [sim, calibrationFn]);
+    }, [sim, calibrationFn, selectedAA, aaInfo, t]);
 
     const labPoints = useMemo(() => {
         if (!labResults || labResults.length === 0) return [];
@@ -106,11 +128,11 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
     }, [labResults]);
 
     const eventPoints = useMemo(() => {
-        if (!sim || events.length === 0) return { e2Points: [], cpaEvents: [] };
+        if (!sim || events.length === 0) return { e2Points: [], aaEvents: [] as DoseEvent[] };
 
-        // Split events by ester type
-        const e2Events = events.filter(e => e.ester !== 'CPA');
-        const cpaEvents = events.filter(e => e.ester === 'CPA');
+        // Split events into E2 and the selected antiandrogen
+        const e2Events = events.filter(e => !isAntiandrogen(e.ester));
+        const aaEvents = selectedAA ? events.filter(e => e.ester === selectedAA) : [];
 
         // Map E2 events to data points
         const e2Points = e2Events.map(e => {
@@ -123,36 +145,38 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
             return {
                 time: timeMs,
                 concE2: calibratedE2,
-                concCPA: 0,
+                aa: 0,
                 event: e,
                 isEvent: true,
-                isCPAEvent: false
+                isAntiandrogenEvent: false
             };
         });
 
-        return { e2Points, cpaEvents };
-    }, [sim, events, calibrationFn]);
+        return { e2Points, aaEvents };
+    }, [sim, events, calibrationFn, selectedAA]);
 
-    const cpaEventPoints = useMemo(() => {
-        if (!sim || !eventPoints?.cpaEvents || eventPoints.cpaEvents.length === 0) return [];
+    const aaEventPoints = useMemo(() => {
+        if (!sim || !selectedAA || eventPoints.aaEvents.length === 0) return [];
 
-        // Map CPA events to data points
         // Use interpolation to get the exact concentration at the event time
-        return eventPoints.cpaEvents.map(e => {
+        return eventPoints.aaEvents.map(e => {
             const timeMs = e.timeH * 3600000;
-            const concCPA = interpolateConcentration_CPA(sim, e.timeH);
-            const finalCPA = (concCPA !== null && Number.isFinite(concCPA)) ? concCPA : 0; // ng/mL
+            const concAA = interpolateConcentration_AA(sim, selectedAA, e.timeH);
+            const finalAA = (concAA !== null && Number.isFinite(concAA)) ? concAA : 0;
 
             return {
                 time: timeMs,
                 concE2: 0,
-                concCPA: finalCPA,
+                aa: finalAA,
+                aaLabel: aaInfo ? t(`ester.${selectedAA}`) : '',
+                aaUnit: aaInfo?.unit ?? '',
+                aaColor: aaInfo?.color ?? '#8b5cf6',
                 event: e,
                 isEvent: true,
-                isCPAEvent: true
+                isAntiandrogenEvent: true
             };
         });
-    }, [sim, eventPoints?.cpaEvents]);
+    }, [sim, selectedAA, eventPoints.aaEvents, aaInfo, t]);
 
     const { minTime, maxTime, now } = useMemo(() => {
         const n = new Date().getTime();
@@ -169,24 +193,27 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
         const h = now / 3600000;
 
         const concE2 = interpolateConcentration_E2(sim, h);
-        const concCPA = interpolateConcentration_CPA(sim, h);
+        const concAA = selectedAA ? interpolateConcentration_AA(sim, selectedAA, h) : null;
 
         // If both are null/NaN, return null
         const hasE2 = concE2 !== null && !Number.isNaN(concE2);
-        const hasCPA = concCPA !== null && !Number.isNaN(concCPA);
+        const hasAA = concAA !== null && !Number.isNaN(concAA);
 
-        if (!hasE2 && !hasCPA) return null;
+        if (!hasE2 && !hasAA) return null;
 
-        // Only calibrate E2, not CPA
+        // Only calibrate E2
         const calibratedE2 = hasE2 ? concE2 * calibrationFn(h) : 0;
-        const finalCPA = hasCPA ? concCPA : 0;
+        const finalAA = hasAA ? concAA : 0;
 
         return {
             time: now,
             concE2: calibratedE2, // pg/mL
-            concCPA: finalCPA // ng/mL
+            aa: finalAA,
+            aaLabel: selectedAA ? t(`ester.${selectedAA}`) : '',
+            aaUnit: aaInfo?.unit ?? '',
+            aaColor: aaInfo?.color ?? '#8b5cf6'
         };
-    }, [sim, data, now, calibrationFn]);
+    }, [sim, data, now, calibrationFn, selectedAA, aaInfo, t]);
 
     // Slider helpers for quick panning (helps mobile users)
     // Initialize view: center on "now" with a reasonable window (e.g. 14 days)
@@ -280,11 +307,31 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
 
     return (
         <div className="bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] rounded-[var(--radius-xl)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] relative overflow-hidden flex flex-col transition-colors duration-300 shadow-[var(--shadow-m3-1)]">
-            <div className="flex justify-between items-center px-4 md:px-6 py-3 md:py-4 border-b border-[var(--color-m3-outline-variant)]/50 dark:border-[var(--color-m3-dark-outline-variant)]/50">
+            <div className="flex flex-wrap justify-between items-center gap-2 px-4 md:px-6 py-3 md:py-4 border-b border-[var(--color-m3-outline-variant)]/50 dark:border-[var(--color-m3-dark-outline-variant)]/50">
                 <h2 className="text-sm md:text-base font-semibold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] tracking-tight flex items-center gap-2" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif' }}>
                     <Activity size={20} className="text-pink-400 md:w-5 md:h-5" />
                     {t('chart.title')}
                 </h2>
+
+                {availableAAs.length > 1 && (
+                    <div className="flex items-center gap-1 flex-wrap">
+                        {availableAAs.map(est => {
+                            const info = getAntiandrogenInfo(est);
+                            if (!info) return null;
+                            const active = selectedAA === est;
+                            return (
+                                <button
+                                    key={est}
+                                    onClick={() => setSelectedAA(est)}
+                                    className={`px-2.5 py-1 rounded-[var(--radius-full)] text-[10px] md:text-xs font-bold border transition-all ${active ? '' : 'border-transparent text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] hover:bg-[var(--color-m3-surface-container-high)] dark:hover:bg-[var(--color-m3-dark-surface-container-highest)]'}`}
+                                    style={active ? { backgroundColor: `${info.color}1a`, color: info.color, borderColor: `${info.color}55` } : undefined}
+                                >
+                                    {t(`ester.${est}`)}
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
 
                 <div className="flex items-center gap-3">
                     <div className="flex bg-[var(--color-m3-surface-container)] dark:bg-[var(--color-m3-dark-surface-container-high)] rounded-[var(--radius-md)] p-1 gap-1 border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)]">
@@ -330,7 +377,7 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
                             tickLine={false}
                             dy={10}
                         />
-                        {hasE2Data && (
+                        {(hasE2Data || labPoints.length > 0) && (
                             <YAxis
                                 yAxisId="left"
                                 dataKey="concE2"
@@ -341,16 +388,16 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
                                 label={{ value: t('label.e2_unit'), angle: -90, position: 'left', offset: 0, style: { fontSize: 11, fill: '#ec4899', fontWeight: 700, textAnchor: 'middle' } }}
                             />
                         )}
-                        {hasCPAData && (
+                        {hasAAData && aaInfo && selectedAA && (
                             <YAxis
                                 yAxisId="right"
                                 orientation="right"
-                                dataKey="concCPA"
-                                tick={{ fontSize: 10, fill: '#8b5cf6', fontWeight: 600 }}
+                                dataKey="aa"
+                                tick={{ fontSize: 10, fill: aaInfo.color, fontWeight: 600 }}
                                 axisLine={false}
                                 tickLine={false}
                                 width={50}
-                                label={{ value: t('label.cpa_unit'), angle: 90, position: 'right', offset: 0, style: { fontSize: 11, fill: '#8b5cf6', fontWeight: 700, textAnchor: 'middle' } }}
+                                label={{ value: `${t(`ester.${selectedAA}`)} (${aaInfo.unit})`, angle: 90, position: 'right', offset: 0, style: { fontSize: 11, fill: aaInfo.color, fontWeight: 700, textAnchor: 'middle' } }}
                             />
                         )}
                         <Tooltip
@@ -358,13 +405,13 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
                             cursor={{ stroke: isDarkMode ? '#f9a8d4' : '#f472b6', strokeWidth: 1, strokeDasharray: '4 4' }}
                             trigger="hover"
                         />
-                        {hasE2Data && (
+                        {(hasE2Data || hasAAData) && (
                             <ReferenceLine
                                 x={now}
                                 stroke="#f472b6"
                                 strokeDasharray="3 3"
                                 strokeWidth={1.2}
-                                yAxisId="left"
+                                yAxisId={hasE2Data ? 'left' : 'right'}
                                 ifOverflow="extendDomain"
                             />
                         )}
@@ -381,17 +428,17 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
                                 activeDot={{ r: 6, strokeWidth: 3, stroke: '#fff', fill: '#ec4899' }}
                             />
                         )}
-                        {hasCPAData && (
+                        {hasAAData && aaInfo && (
                             <Line
                                 data={data}
                                 type="monotone"
-                                dataKey="concCPA"
+                                dataKey="aa"
                                 yAxisId="right"
-                                stroke="#8b5cf6"
+                                stroke={aaInfo.color}
                                 strokeWidth={2}
                                 dot={false}
                                 isAnimationActive={false}
-                                activeDot={{ r: 6, strokeWidth: 3, stroke: '#fff', fill: '#7c3aed' }}
+                                activeDot={{ r: 6, strokeWidth: 3, stroke: '#fff', fill: aaInfo.color }}
                             />
                         )}
                         {/* E2 Event Points */}
@@ -414,12 +461,12 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
                                 )}
                             />
                         )}
-                        {/* CPA Event Points */}
-                        {hasCPAData && cpaEventPoints.length > 0 && (
+                        {/* Antiandrogen Event Points */}
+                        {hasAAData && aaInfo && aaEventPoints.length > 0 && (
                             <Scatter
-                                data={cpaEventPoints}
+                                data={aaEventPoints}
                                 yAxisId="right"
-                                dataKey="concCPA"
+                                dataKey="aa"
                                 isAnimationActive={false}
                                 onClick={(entry) => {
                                     if (entry && entry.payload && entry.payload.event) {
@@ -428,8 +475,8 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
                                 }}
                                 shape={({ cx, cy }: any) => (
                                     <g className="cursor-pointer">
-                                        <circle cx={cx} cy={cy} r={6} fill="#faf5ff" stroke="#a855f7" strokeWidth={1.6} />
-                                        <circle cx={cx} cy={cy} r={3} fill="#8b5cf6" />
+                                        <circle cx={cx} cy={cy} r={6} fill="#fff" stroke={aaInfo.color} strokeWidth={1.6} />
+                                        <circle cx={cx} cy={cy} r={3} fill={aaInfo.color} />
                                     </g>
                                 )}
                             />
@@ -457,27 +504,23 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
                                 }}
                             />
                         )}
-                        {hasCPAData && (
+                        {hasAAData && aaInfo && (
                             <Scatter
                                 data={nowPoint ? [nowPoint] : []}
                                 yAxisId="right"
                                 isAnimationActive={false}
-                                shape={({ cx, cy, payload }: any) => {
-                                    const conc = payload?.concCPA ?? 0;
-                                    const radius = Math.max(4, Math.min(9, 4 + conc / 8)); // Scale dot size with live CPA but cap size
-                                    return (
-                                        <g className="group">
-                                            <circle cx={cx} cy={cy} r={1} fill="transparent" />
-                                            <circle
-                                                cx={cx} cy={cy}
-                                                r={radius}
-                                                fill="#c4b5fd"
-                                                stroke="white"
-                                                strokeWidth={1.5}
-                                            />
-                                        </g>
-                                    );
-                                }}
+                                shape={({ cx, cy }: any) => (
+                                    <g className="group">
+                                        <circle cx={cx} cy={cy} r={1} fill="transparent" />
+                                        <circle
+                                            cx={cx} cy={cy}
+                                            r={5}
+                                            fill={aaInfo.color}
+                                            stroke="white"
+                                            strokeWidth={1.5}
+                                        />
+                                    </g>
+                                )}
                             />
                         )}
                         {labPoints.length > 0 && (

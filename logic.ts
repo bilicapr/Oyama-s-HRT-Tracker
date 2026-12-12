@@ -15,7 +15,9 @@ export enum Ester {
     EV = "EV",
     EC = "EC",
     EN = "EN",
-    CPA = "CPA"
+    CPA = "CPA",
+    SPIRO = "SPIRO",
+    BICA = "BICA"
 }
 
 export enum ExtraKey {
@@ -55,6 +57,8 @@ export interface SimulationResult {
     concPGmL: number[];
     concPGmL_E2: number[];
     concPGmL_CPA: number[];
+    /** Per-antiandrogen concentration curves, in each drug's native unit. */
+    concAA: Partial<Record<Ester, number[]>>;
     auc: number;
 }
 
@@ -177,7 +181,6 @@ export async function decompressData(base64: string): Promise<string> {
 
 const CorePK = {
     vdPerKG: 2.0, // L/kg for E2
-    vdPerKG_CPA: 14.0, // L/kg for CPA (Cyproterone Acetate, ~986L/70kg)
     kClear: 0.41,
     kClearInjection: 0.041,
     depotK1Corr: 1.0
@@ -189,8 +192,95 @@ const EsterInfo = {
     [Ester.EV]: { name: "Estradiol Valerate", mw: 356.50 },
     [Ester.EC]: { name: "Estradiol Cypionate", mw: 396.58 },
     [Ester.EN]: { name: "Estradiol Enanthate", mw: 384.56 },
-    [Ester.CPA]: { name: "Cyproterone Acetate", mw: 416.94 }
+    [Ester.CPA]: { name: "Cyproterone Acetate", mw: 416.94 },
+    [Ester.SPIRO]: { name: "Spironolactone", mw: 416.57 },
+    [Ester.BICA]: { name: "Bicalutamide", mw: 430.37 }
 };
+
+export interface AntiandrogenInfo {
+    ester: Ester;
+    name: string;
+    /** Display unit for the simulated concentration. */
+    unit: 'ng/mL' | 'µg/mL';
+    /** Factor from mg of drug in the body to the display unit per mL. */
+    mgToUnit: number;
+    /** Factor from the display unit to pg/mL, used only for the legacy combined curve. */
+    unitToPg: number;
+    /** Apparent volume of distribution (L/kg) for the active moiety. */
+    vdPerKG: number;
+    /** Oral bioavailability of the modelled active moiety. */
+    F: number;
+    /** First-order absorption rate constant (1/h). */
+    kAbs: number;
+    /** Terminal half-life (hours), shown in the UI. */
+    halfLifeH: number;
+    /** Terminal elimination rate constant (1/h). */
+    kElim: number;
+    /** A representative daily dose, for the dose hint. */
+    defaultDoseMG: number;
+    /** Accent colour used by the chart and overview cards. */
+    color: string;
+}
+
+/**
+ * Antiandrogen PK parameters. These are intentionally simple one-compartment
+ * oral models: the aim is a plausible shape for tracking, not a substitute for
+ * therapeutic drug monitoring.
+ */
+export const ANTIANDROGEN_INFO: Record<string, AntiandrogenInfo> = {
+    [Ester.CPA]: {
+        ester: Ester.CPA,
+        name: 'Cyproterone Acetate',
+        unit: 'ng/mL',
+        mgToUnit: 1e6,
+        unitToPg: 1e3,
+        vdPerKG: 14.0,
+        F: 0.7,
+        kAbs: 1.0,
+        halfLifeH: 40.8,
+        kElim: 0.017,
+        defaultDoseMG: 12.5,
+        color: '#8b5cf6'
+    },
+    [Ester.SPIRO]: {
+        ester: Ester.SPIRO,
+        name: 'Spironolactone (active metabolites)',
+        unit: 'ng/mL',
+        mgToUnit: 1e6,
+        unitToPg: 1e3,
+        vdPerKG: 6.0,
+        F: 0.85,
+        kAbs: 0.8,
+        halfLifeH: 16.5,
+        kElim: Math.LN2 / 16.5,
+        defaultDoseMG: 100,
+        color: '#14b8a6'
+    },
+    [Ester.BICA]: {
+        ester: Ester.BICA,
+        name: 'Bicalutamide',
+        unit: 'µg/mL',
+        mgToUnit: 1e3,
+        unitToPg: 1e6,
+        vdPerKG: 0.6,
+        F: 0.9,
+        kAbs: 0.5,
+        halfLifeH: 139.2,
+        kElim: Math.LN2 / 139.2,
+        defaultDoseMG: 50,
+        color: '#f59e0b'
+    }
+};
+
+export const ANTIANDROGEN_ESTERS: Ester[] = [Ester.CPA, Ester.SPIRO, Ester.BICA];
+
+export function getAntiandrogenInfo(ester: Ester): AntiandrogenInfo | undefined {
+    return ANTIANDROGEN_INFO[ester];
+}
+
+export function isAntiandrogen(ester: Ester): boolean {
+    return !!ANTIANDROGEN_INFO[ester];
+}
 
 export function getToE2Factor(ester: Ester): number {
     if (ester === Ester.E2) return 1.0;
@@ -233,6 +323,9 @@ export function getBioavailabilityMultiplier(
     ester: Ester,
     extras: Partial<Record<ExtraKey, number>> = {}
 ): number {
+    const aa = getAntiandrogenInfo(ester);
+    if (aa) return aa.F;
+
     const mwFactor = getToE2Factor(ester);
 
     switch (route) {
@@ -346,21 +439,22 @@ function resolveParams(event: DoseEvent): PKParams {
             return { Frac_fast: 0, k1_fast: 0, k1_slow: 0, k2: 0, k3: defaultK3, F: 0, rateMGh: 0, F_fast: 0, F_slow: 0 };
 
         case Route.oral: {
-            // === 针对 CPA 的特殊处理开始 ===
-            if (event.ester === Ester.CPA) {
+            // === Antiandrogens share a simple one-compartment oral model ===
+            const aa = getAntiandrogenInfo(event.ester);
+            if (aa) {
                 return {
                     Frac_fast: 1.0,
-                    k1_fast: 1.0,
+                    k1_fast: aa.kAbs,
                     k1_slow: 0,
                     k2: 0,
-                    k3: 0.017,
-                    F: 0.7,
+                    k3: aa.kElim,
+                    F: aa.F,
                     rateMGh: 0,
-                    F_fast: 0.7,
-                    F_slow: 0.7
+                    F_fast: aa.F,
+                    F_slow: aa.F
                 };
             }
-            // === 针对 CPA 的特殊处理结束 ===
+            // === Antiandrogen special handling end ===
 
             const k1Value = event.ester === Ester.EV ? OralPK.kAbsEV : OralPK.kAbsE2;
             const k2Value = event.ester === Ester.EV ? (EsterPK.k2[Ester.EV] || 0) : 0;
@@ -498,14 +592,13 @@ export function runSimulation(events: DoseEvent[], bodyWeightKG: number): Simula
     const endTime = sortedEvents[sortedEvents.length - 1].timeH + (24 * 14);
     const steps = 1000;
 
-    // Different Vd for E2 and CPA
     const plasmaVolumeML_E2 = CorePK.vdPerKG * bodyWeightKG * 1000; // E2: ~2.0 L/kg
-    const plasmaVolumeML_CPA = CorePK.vdPerKG_CPA * bodyWeightKG * 1000; // CPA: ~14.0 L/kg
 
     const timeH: number[] = [];
     const concPGmL: number[] = [];
     const concPGmL_E2: number[] = [];
-    const concPGmL_CPA: number[] = []; // Will store in ng/mL (not pg/mL)
+    const concAA: Partial<Record<Ester, number[]>> = {};
+    for (const ester of ANTIANDROGEN_ESTERS) concAA[ester] = [];
     let auc = 0;
 
     const stepSize = (endTime - startTime) / (steps - 1);
@@ -516,12 +609,12 @@ export function runSimulation(events: DoseEvent[], bodyWeightKG: number): Simula
     for (let i = 0; i < allTimes.length; i++) {
         const t = allTimes[i];
         let totalAmountMG_E2 = 0;
-        let totalAmountMG_CPA = 0;
+        const aaAmounts = new Map<Ester, number>();
 
         for (const { model, ester } of precomputed) {
             const amount = model.amount(t);
-            if (ester === Ester.CPA) {
-                totalAmountMG_CPA += amount;
+            if (isAntiandrogen(ester)) {
+                aaAmounts.set(ester, (aaAmounts.get(ester) || 0) + amount);
             } else {
                 totalAmountMG_E2 += amount;
             }
@@ -530,16 +623,23 @@ export function runSimulation(events: DoseEvent[], bodyWeightKG: number): Simula
         // E2: pg/mL (using E2 Vd)
         const currentConc_E2 = (totalAmountMG_E2 * 1e9) / plasmaVolumeML_E2;
 
-        // CPA: ng/mL (using CPA Vd, convert from mg to ng: 1e6 instead of 1e9)
-        const currentConc_CPA = (totalAmountMG_CPA * 1e6) / plasmaVolumeML_CPA;
+        // Each antiandrogen keeps its own apparent Vd and native display unit.
+        let aaPgTotal = 0;
+        for (const ester of ANTIANDROGEN_ESTERS) {
+            const info = ANTIANDROGEN_INFO[ester];
+            const plasmaVolumeML = info.vdPerKG * bodyWeightKG * 1000;
+            const amountMG = aaAmounts.get(ester) || 0;
+            const conc = (amountMG * info.mgToUnit) / plasmaVolumeML;
+            concAA[ester]!.push(conc);
+            aaPgTotal += conc * info.unitToPg;
+        }
 
-        // Total in pg/mL (convert CPA from ng/mL to pg/mL for compatibility)
-        const currentConc = currentConc_E2 + (currentConc_CPA * 1000);
+        // Legacy total curve: E2 plus all antiandrogens converted to pg/mL.
+        const currentConc = currentConc_E2 + aaPgTotal;
 
         timeH.push(t);
         concPGmL.push(currentConc);
         concPGmL_E2.push(currentConc_E2); // pg/mL
-        concPGmL_CPA.push(currentConc_CPA); // ng/mL
 
         if (i > 0) {
             const dt = t - allTimes[i - 1];
@@ -547,7 +647,7 @@ export function runSimulation(events: DoseEvent[], bodyWeightKG: number): Simula
         }
     }
 
-    return { timeH, concPGmL, concPGmL_E2, concPGmL_CPA, auc };
+    return { timeH, concPGmL, concPGmL_E2, concPGmL_CPA: concAA[Ester.CPA] || [], concAA, auc };
 }
 
 export function interpolateConcentration(sim: SimulationResult, hour: number): number | null {
@@ -602,30 +702,40 @@ export function interpolateConcentration_E2(sim: SimulationResult, hour: number)
     return c0 + (c1 - c0) * ratio;
 }
 
-export function interpolateConcentration_CPA(sim: SimulationResult, hour: number): number | null {
-    if (!sim.timeH.length) return null;
-    if (hour <= sim.timeH[0]) return sim.concPGmL_CPA[0];
-    if (hour >= sim.timeH[sim.timeH.length - 1]) return sim.concPGmL_CPA[sim.concPGmL_CPA.length - 1];
+function interpolateSeries(timeH: number[], values: number[], hour: number): number | null {
+    if (!timeH.length || !values.length) return null;
+    if (hour <= timeH[0]) return values[0];
+    if (hour >= timeH[timeH.length - 1]) return values[values.length - 1];
 
-    // Binary search for efficiency
     let low = 0;
-    let high = sim.timeH.length - 1;
+    let high = timeH.length - 1;
 
     while (high - low > 1) {
         const mid = Math.floor((low + high) / 2);
-        if (sim.timeH[mid] === hour) return sim.concPGmL_CPA[mid];
-        if (sim.timeH[mid] < hour) low = mid;
+        if (timeH[mid] === hour) return values[mid];
+        if (timeH[mid] < hour) low = mid;
         else high = mid;
     }
 
-    const t0 = sim.timeH[low];
-    const t1 = sim.timeH[high];
-    const c0 = sim.concPGmL_CPA[low];
-    const c1 = sim.concPGmL_CPA[high];
+    const t0 = timeH[low];
+    const t1 = timeH[high];
+    const c0 = values[low];
+    const c1 = values[high];
 
     if (t1 === t0) return c0;
     const ratio = (hour - t0) / (t1 - t0);
     return c0 + (c1 - c0) * ratio;
+}
+
+/** Interpolate one antiandrogen curve (native unit of that drug). */
+export function interpolateConcentration_AA(sim: SimulationResult, ester: Ester, hour: number): number | null {
+    const series = sim.concAA?.[ester] ?? (ester === Ester.CPA ? sim.concPGmL_CPA : undefined);
+    if (!series || !series.length) return 0;
+    return interpolateSeries(sim.timeH, series, hour);
+}
+
+export function interpolateConcentration_CPA(sim: SimulationResult, hour: number): number | null {
+    return interpolateConcentration_AA(sim, Ester.CPA, hour);
 }
 
 // --- Encryption Utils ---

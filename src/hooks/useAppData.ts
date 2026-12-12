@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { DoseEvent, Route, Ester, SimulationResult, runSimulation, interpolateConcentration_E2, interpolateConcentration_CPA, LabResult, createCalibrationInterpolator, decompressData, decryptData, encryptData } from '../../logic';
+import { DoseEvent, Route, Ester, SimulationResult, runSimulation, interpolateConcentration_E2, interpolateConcentration_AA, ANTIANDROGEN_ESTERS, LabResult, createCalibrationInterpolator, decompressData, decryptData, encryptData } from '../../logic';
 import { formatDate } from '../utils/helpers';
 import { useTranslation } from '../contexts/LanguageContext';
 import { cloudService } from '../services/cloud';
@@ -154,11 +154,14 @@ export const useAppData = (
         return baseE2 * calibrationFn(h);
     }, [simulation, currentTime, calibrationFn]);
 
-    const currentCPA = useMemo(() => {
-        if (!simulation) return 0;
+    const currentAntiandrogens = useMemo(() => {
+        const levels: Partial<Record<Ester, number>> = {};
+        if (!simulation) return levels;
         const h = currentTime.getTime() / 3600000;
-        const concCPA = interpolateConcentration_CPA(simulation, h) || 0;
-        return concCPA;
+        for (const ester of ANTIANDROGEN_ESTERS) {
+            levels[ester] = interpolateConcentration_AA(simulation, ester, h) || 0;
+        }
+        return levels;
     }, [simulation, currentTime]);
 
     const groupedEvents = useMemo(() => {
@@ -332,7 +335,7 @@ export const useAppData = (
         currentTime,
         calibrationFn,
         currentLevel,
-        currentCPA,
+        currentAntiandrogens,
         currentStatus,
         groupedEvents,
         syncStatus,

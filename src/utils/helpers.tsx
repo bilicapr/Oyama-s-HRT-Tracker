@@ -38,6 +38,8 @@ export const getEsterIcon = (ester: Ester) => {
     switch (ester) {
         case Ester.E2: return <Atom className="w-5 h-5 text-zinc-400" />;
         case Ester.CPA: return <Shield className="w-5 h-5 text-zinc-400" />;
+        case Ester.SPIRO: return <Pill className="w-5 h-5 text-zinc-400" />;
+        case Ester.BICA: return <Gem className="w-5 h-5 text-zinc-400" />;
         case Ester.EV: return <Shell className="w-5 h-5 text-zinc-400" />;
         case Ester.EB: return <Hexagon className="w-5 h-5 text-zinc-400" />;
         case Ester.EC: return <Orbit className="w-5 h-5 text-zinc-400" />;

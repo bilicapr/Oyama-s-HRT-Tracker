@@ -3178,3 +3178,123 @@ export const TRANSLATIONS = {
         "export.pdf.labs": "תוצאות מעבדה",
     },
 } as const;
+
+// --- Additional antiandrogen strings -------------------------------------
+// Kept in one place and merged into every language pack so a new drug only
+// needs one translation table instead of touching ten separate objects.
+const AA_TRANSLATIONS: Record<Lang, Record<string, string>> = {
+    zh: {
+        "ester.SPIRO": "螺内酯 (SPIRO)",
+        "ester.BICA": "比卡鲁胺 (BICA)",
+        "dose.guide.spiro_hint.rec": "常用剂量 50–200 mg/天；与雌激素联用时常从 50 mg/天开始",
+        "dose.guide.spiro_hint.pk": "活性代谢物半衰期约 16.5 小时，约 3–5 天达到稳态",
+        "dose.guide.spiro_hint.safety": "可能引起高钾血症、低血压；肾功能不全者需监测血钾",
+        "dose.guide.bica_hint.rec": "常用剂量 50 mg/天；部分方案为 25 mg/天或隔日 50 mg",
+        "dose.guide.bica_hint.pk": "半衰期约 5.8 天，约 4–6 周达到稳态",
+        "dose.guide.bica_hint.safety": "需监测肝功能；与华法林等药物存在相互作用",
+        "dose.guide.aa_model_note": "以上为模型估算浓度，不能替代血检；合并用药或肝肾功能异常时请咨询医生。"
+    },
+    "zh-TW": {
+        "ester.SPIRO": "螺內酯 (SPIRO)",
+        "ester.BICA": "比卡魯胺 (BICA)",
+        "dose.guide.spiro_hint.rec": "常用劑量 50–200 mg/天；與雌激素併用時常從 50 mg/天開始",
+        "dose.guide.spiro_hint.pk": "活性代謝物半衰期約 16.5 小時，約 3–5 天達到穩態",
+        "dose.guide.spiro_hint.safety": "可能引起高血鉀、低血壓；腎功能不全者需監測血鉀",
+        "dose.guide.bica_hint.rec": "常用劑量 50 mg/天；部分方案為 25 mg/天或隔日 50 mg",
+        "dose.guide.bica_hint.pk": "半衰期約 5.8 天，約 4–6 週達到穩態",
+        "dose.guide.bica_hint.safety": "需監測肝功能；與華法林等藥物有交互作用",
+        "dose.guide.aa_model_note": "以上為模型估算濃度，不能替代血檢；合併用藥或肝腎功能異常時請諮詢醫師。"
+    },
+    yue: {
+        "ester.SPIRO": "螺內酯 (SPIRO)",
+        "ester.BICA": "比卡魯胺 (BICA)",
+        "dose.guide.spiro_hint.rec": "常用劑量 50–200 mg/日；同雌激素一齊用通常由 50 mg/日開始",
+        "dose.guide.spiro_hint.pk": "活性代謝物半衰期約 16.5 小時，大概 3–5 日到穩態",
+        "dose.guide.spiro_hint.safety": "可能引起高血鉀、低血壓；腎功能唔好要監測血鉀",
+        "dose.guide.bica_hint.rec": "常用劑量 50 mg/日；有啲方案係 25 mg/日或者隔日 50 mg",
+        "dose.guide.bica_hint.pk": "半衰期約 5.8 日，大概 4–6 星期到穩態",
+        "dose.guide.bica_hint.safety": "要監測肝功能；同華法林等藥物有相互作用",
+        "dose.guide.aa_model_note": "以上係模型估算濃度，唔可以代替驗血；同時食其他藥或者肝腎功能有問題就要問醫生。"
+    },
+    en: {
+        "ester.SPIRO": "Spironolactone (SPIRO)",
+        "ester.BICA": "Bicalutamide (BICA)",
+        "dose.guide.spiro_hint.rec": "Usual dose: 50–200 mg/day; often started at 50 mg/day with estrogen",
+        "dose.guide.spiro_hint.pk": "Active metabolites have a half-life of ~16.5 h and reach steady state in ~3–5 days",
+        "dose.guide.spiro_hint.safety": "May cause hyperkalaemia and hypotension; monitor potassium if renal function is impaired",
+        "dose.guide.bica_hint.rec": "Usual dose: 50 mg/day; some regimens use 25 mg/day or 50 mg every other day",
+        "dose.guide.bica_hint.pk": "Half-life ~5.8 days; steady state in ~4–6 weeks",
+        "dose.guide.bica_hint.safety": "Monitor liver function; interacts with warfarin and other drugs",
+        "dose.guide.aa_model_note": "Model-estimated concentrations only; they cannot replace blood tests. Seek medical advice when combining drugs or with liver/kidney disease."
+    },
+    ru: {
+        "ester.SPIRO": "Спиронолактон (SPIRO)",
+        "ester.BICA": "Бикалутамид (BICA)",
+        "dose.guide.spiro_hint.rec": "Обычная доза: 50–200 мг/сут; с эстрогеном часто начинают с 50 мг/сут",
+        "dose.guide.spiro_hint.pk": "Активные метаболиты: T½ ≈ 16,5 ч, равновесие через 3–5 дней",
+        "dose.guide.spiro_hint.safety": "Может вызывать гиперкалиемию и гипотонию; при почечной недостаточности контролируйте калий",
+        "dose.guide.bica_hint.rec": "Обычная доза: 50 мг/сут; иногда 25 мг/сут или 50 мг через день",
+        "dose.guide.bica_hint.pk": "T½ ≈ 5,8 сут; равновесие через 4–6 недель",
+        "dose.guide.bica_hint.safety": "Контролируйте функцию печени; взаимодействует с варфарином и др.",
+        "dose.guide.aa_model_note": "Концентрации рассчитаны моделью и не заменяют анализ крови. При сочетании препаратов и болезнях печени/почек обратитесь к врачу."
+    },
+    uk: {
+        "ester.SPIRO": "Спіронолактон (SPIRO)",
+        "ester.BICA": "Бікалутамід (BICA)",
+        "dose.guide.spiro_hint.rec": "Звичайна доза: 50–200 мг/добу; з естрогеном часто починають із 50 мг/добу",
+        "dose.guide.spiro_hint.pk": "Активні метаболіти: T½ ≈ 16,5 год, рівновага через 3–5 днів",
+        "dose.guide.spiro_hint.safety": "Може спричиняти гіперкаліємію та гіпотензію; при нирковій недостатності контролюйте калій",
+        "dose.guide.bica_hint.rec": "Звичайна доза: 50 мг/добу; іноді 25 мг/добу або 50 мг через день",
+        "dose.guide.bica_hint.pk": "T½ ≈ 5,8 доби; рівновага через 4–6 тижнів",
+        "dose.guide.bica_hint.safety": "Контролюйте функцію печінки; взаємодіє з варфарином тощо",
+        "dose.guide.aa_model_note": "Концентрації розраховані моделлю й не замінюють аналіз крові. У разі поєднання препаратів або хвороб печінки/нирок зверніться до лікаря."
+    },
+    ja: {
+        "ester.SPIRO": "スピロノラクトン (SPIRO)",
+        "ester.BICA": "ビカルタミド (BICA)",
+        "dose.guide.spiro_hint.rec": "通常用量：50〜200 mg/日。エストロゲン併用時は 50 mg/日から開始することが多い",
+        "dose.guide.spiro_hint.pk": "活性代謝物の半減期は約16.5時間、定常状態まで約3〜5日",
+        "dose.guide.spiro_hint.safety": "高カリウム血症や低血圧に注意。腎機能低下時はカリウムを監視",
+        "dose.guide.bica_hint.rec": "通常用量：50 mg/日。25 mg/日や隔日50 mgの regimen もある",
+        "dose.guide.bica_hint.pk": "半減期は約5.8日、定常状態まで約4〜6週間",
+        "dose.guide.bica_hint.safety": "肝機能を監視。ワルファリンなどと相互作用",
+        "dose.guide.aa_model_note": "モデルによる推定濃度であり、血液検査の代替にはなりません。併用薬や肝・腎障害がある場合は医師に相談してください。"
+    },
+    ko: {
+        "ester.SPIRO": "스피로노락톤 (SPIRO)",
+        "ester.BICA": "비칼루타마이드 (BICA)",
+        "dose.guide.spiro_hint.rec": "일반 용량: 50–200 mg/일; 에스트로겐 병용 시 50 mg/일부터 시작하는 경우가 많음",
+        "dose.guide.spiro_hint.pk": "활성 대사체 반감기 약 16.5시간, 정상상태 도달 약 3–5일",
+        "dose.guide.spiro_hint.safety": "고칼륨혈증·저혈압에 주의; 신기능 저하 시 칼륨 모니터링",
+        "dose.guide.bica_hint.rec": "일반 용량: 50 mg/일; 일부 요법은 25 mg/일 또는 격일 50 mg",
+        "dose.guide.bica_hint.pk": "반감기 약 5.8일, 정상상태 도달 약 4–6주",
+        "dose.guide.bica_hint.safety": "간기능 모니터링; 와파린 등과 상호작용",
+        "dose.guide.aa_model_note": "모델 추정 농도이며 혈액 검사를 대체할 수 없습니다. 병용약이나 간·신장 질환이 있으면 의사와 상담하세요."
+    },
+    ar: {
+        "ester.SPIRO": "سبيرونولاكتون (SPIRO)",
+        "ester.BICA": "بيكالوتاميد (BICA)",
+        "dose.guide.spiro_hint.rec": "الجرعة المعتادة: 50–200 مغ/يوم؛ غالباً يبدأ بـ 50 مغ/يوم مع الإستروجين",
+        "dose.guide.spiro_hint.pk": "عمر النصف للمستقلبات النشطة نحو 16.5 ساعة، ويصل التركيز الثابت خلال 3–5 أيام",
+        "dose.guide.spiro_hint.safety": "قد يسبب فرط بوتاسيوم الدم وانخفاض الضغط؛ راقب البوتاسيوم عند ضعف وظائف الكلى",
+        "dose.guide.bica_hint.rec": "الجرعة المعتادة: 50 مغ/يوم؛ بعض الأنظمة تستخدم 25 مغ/يوم أو 50 مغ يوماً بعد يوم",
+        "dose.guide.bica_hint.pk": "عمر النصف نحو 5.8 أيام، والتركيز الثابت خلال 4–6 أسابيع",
+        "dose.guide.bica_hint.safety": "راقب وظائف الكبد؛ يتفاعل مع الوارفارين وغيره",
+        "dose.guide.aa_model_note": "التراكيز تقديرية بالنموذج ولا تغني عن تحليل الدم. استشر الطبيب عند الجمع بين الأدوية أو وجود أمراض كبدية/كلوية."
+    },
+    he: {
+        "ester.SPIRO": "ספירונולקטון (SPIRO)",
+        "ester.BICA": "ביקלוטמיד (BICA)",
+        "dose.guide.spiro_hint.rec": "מינון מקובל: 50–200 מ\"ג/יום; לרוב מתחילים ב-50 מ\"ג/יום עם אסטרוגן",
+        "dose.guide.spiro_hint.pk": "מטבוליטים פעילים עם זמן מחצית חיים של כ-16.5 שעות; מצב יציב תוך 3–5 ימים",
+        "dose.guide.spiro_hint.safety": "עלול לגרום היפרקלמיה ולחץ דם נמוך; יש לנטר אשלגן באי-ספיקת כליות",
+        "dose.guide.bica_hint.rec": "מינון מקובל: 50 מ\"ג/יום; יש תוכניות של 25 מ\"ג/יום או 50 מ\"ג כל יומיים",
+        "dose.guide.bica_hint.pk": "זמן מחצית חיים כ-5.8 ימים; מצב יציב תוך 4–6 שבועות",
+        "dose.guide.bica_hint.safety": "יש לנטר תפקודי כבד; קיים אינטראקציה עם וורפרין ועוד",
+        "dose.guide.aa_model_note": "הריכוזים מוערכים במודל ואינם מחליפים בדיקת דם. יש להתייעץ עם רופא בשילוב תרופות או במחלות כבד/כליות."
+    }
+};
+
+for (const lang of Object.keys(AA_TRANSLATIONS) as Lang[]) {
+    Object.assign((TRANSLATIONS as any)[lang], AA_TRANSLATIONS[lang]);
+}

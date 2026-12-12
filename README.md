@@ -1,8 +1,8 @@
 # HRT Recorder Web
 
-**HRT Recorder Web** — A privacy-focused, web-based tool for simulating and tracking estradiol levels during Hormone Replacement Therapy (HRT).
+**HRT Recorder Web** — A privacy-focused, web-based tool for simulating and tracking estradiol and selected antiandrogen levels during Hormone Replacement Therapy (HRT).
 
-**HRT Recorder Web**（HRT 网页记录工具）——一个注重隐私的网页工具，用于在激素替代疗法（HRT）期间模拟和追踪雌二醇水平。
+**HRT Recorder Web**（HRT 网页记录工具）——一个注重隐私的网页工具，用于在激素替代疗法（HRT）期间模拟和追踪雌二醇及部分抗雄药物的水平。
 
 ---
 
@@ -16,6 +16,20 @@ We strictly adhere to the `PKcore.swift` and `PKparameter.swift` logic provided 
 
 我们严格遵循 **@LaoZhong-Mihari** 提供的 `PKcore.swift` 与 `PKparameter.swift` 中的逻辑，确保网页端模拟与原生实现在精度上保持一致（包括三室模型、双相肌注库房动力学以及特定的舌下吸收分层等）。
 
+### Antiandrogen model 抗雄药物模型
+
+Oral **cyproterone acetate (CPA)**, **spironolactone**, and **bicalutamide** use a simple one-compartment oral model (first-order absorption and elimination, fixed bioavailability and apparent volume of distribution). These curves are trend estimates for tracking, not measured blood levels or dosing advice.
+
+口服 **醋酸环丙孕酮（CPA）**、**螺内酯** 与 **比卡鲁胺** 采用简化的一室口服模型（一级吸收/消除，固定生物利用度与表观分布容积）。曲线仅用于趋势估算，不能替代血检，也不构成用药建议。
+
+- **CPA**: terminal t½ ≈ 40.8 h, F ≈ 0.7, Vd ≈ 14 L/kg.
+- **Spironolactone**: active-moiety t½ ≈ 16.5 h, F ≈ 0.85, Vd ≈ 6 L/kg.
+- **Bicalutamide**: terminal t½ ≈ 5.8 days, F ≈ 0.9, Vd ≈ 0.6 L/kg.
+
+Parameters are based on public labels and PK databases: [DrugBank CPA (DB04839)](https://go.drugbank.com/drugs/DB04839), [spironolactone (DB00421)](https://go.drugbank.com/drugs/DB00421), [bicalutamide (DB01128)](https://go.drugbank.com/drugs/DB01128), [DailyMed labels](https://dailymed.nlm.nih.gov/dailymed/), and the [EMA cyproterone referral](https://www.ema.europa.eu/en/medicines/human/referrals/cyproterone-acetate). The original estradiol model is unchanged.
+
+参数参考公开说明书与药代数据库：[DrugBank CPA（DB04839）](https://go.drugbank.com/drugs/DB04839)、[螺内酯（DB00421）](https://go.drugbank.com/drugs/DB00421)、[比卡鲁胺（DB01128）](https://go.drugbank.com/drugs/DB01128)、[DailyMed 说明书](https://dailymed.nlm.nih.gov/dailymed/) 与 [EMA 环丙孕酮评估](https://www.ema.europa.eu/en/medicines/human/referrals/cyproterone-acetate)。原有雌二醇模型未改动。
+
 ---
 
 ## Features 功能
@@ -23,6 +37,10 @@ We strictly adhere to the `PKcore.swift` and `PKparameter.swift` logic provided 
 - **Multi-Route Simulation**: Supports Injection (Valerate, Benzoate, Cypionate, Enanthate), Oral, Sublingual, Gel, and Patches.
 
   **多给药途径模拟**：支持注射（戊酸酯 Valerate、苯甲酸酯 Benzoate、环戊丙酸酯 Cypionate、庚酸酯 Enanthate）、口服、舌下、凝胶以及贴片等多种给药方式。
+
+- **Antiandrogen Simulation**: Oral cyproterone acetate, spironolactone, and bicalutamide can be tracked alongside estradiol, each with its own native unit and chart axis.
+
+  **抗雄药物模拟**：可在雌二醇之外记录口服醋酸环丙孕酮、螺内酯与比卡鲁胺，并使用各自的单位和图表坐标轴。
 
 - **Real-time Visualization**: Interactive charts showing estimated estradiol concentration (pg/mL) over time.
 

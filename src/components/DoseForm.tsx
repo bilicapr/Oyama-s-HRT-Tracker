@@ -6,7 +6,7 @@ import { useDialog } from '../contexts/DialogContext';
 import CustomSelect from './CustomSelect';
 import DateTimePicker from './DateTimePicker';
 import { getRouteIcon, formatDate, formatTime, getEsterIcon } from '../utils/helpers';
-import { Route, Ester, ExtraKey, DoseEvent, SL_TIER_ORDER, SublingualTierParams, getBioavailabilityMultiplier, getToE2Factor } from '../../logic';
+import { Route, Ester, ExtraKey, DoseEvent, SL_TIER_ORDER, SublingualTierParams, getBioavailabilityMultiplier, getToE2Factor, isAntiandrogen, ANTIANDROGEN_ESTERS } from '../../logic';
 import { Plus, Minus, Calendar, Clock, Hash, Percent, Save, Trash2, Info, ChevronRight, Bookmark, X, ChevronDown, Check, AlertTriangle, ExternalLink } from 'lucide-react';
 import InjectionFields from './dose_form/InjectionFields';
 import OralFields from './dose_form/OralFields';
@@ -418,13 +418,23 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
             }
             finalDose = raw;
         } else if (route !== Route.patchRemove) {
-            if (!e2Dose || e2Dose.trim() === '' || !Number.isFinite(e2Equivalent) || e2Equivalent <= 0) {
-                showDialog('alert', nonPositiveMsg);
-                setIsSaving(false);
-                return;
+            if (isAntiandrogen(ester)) {
+                const raw = parseFloat(rawDose);
+                if (!rawDose || rawDose.trim() === '' || !Number.isFinite(raw) || raw <= 0) {
+                    showDialog('alert', nonPositiveMsg);
+                    setIsSaving(false);
+                    return;
+                }
+                finalDose = raw;
+            } else {
+                if (!e2Dose || e2Dose.trim() === '' || !Number.isFinite(e2Equivalent) || e2Equivalent <= 0) {
+                    showDialog('alert', nonPositiveMsg);
+                    setIsSaving(false);
+                    return;
+                }
+                const factor = getToE2Factor(ester) || 1;
+                finalDose = (ester === Ester.E2) ? e2Equivalent : e2Equivalent / factor;
             }
-            const factor = getToE2Factor(ester) || 1;
-            finalDose = (ester === Ester.E2) ? e2Equivalent : e2Equivalent / factor;
         }
 
         if (route === Route.sublingual && slExtras) {
@@ -453,7 +463,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
             case Route.injection:
                 return [Ester.EB, Ester.EV, Ester.EC, Ester.EN];
             case Route.oral:
-                return [Ester.E2, Ester.EV, Ester.CPA];
+                return [Ester.E2, Ester.EV, ...ANTIANDROGEN_ESTERS];
             case Route.sublingual:
                 return [Ester.E2, Ester.EV];
             default:
@@ -468,7 +478,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
     }, [availableEsters, ester]);
 
     const doseGuide = useMemo(() => {
-        if (ester === Ester.CPA) return null;
+        if (isAntiandrogen(ester)) return null;
         const cfg = DOSE_GUIDE_CONFIG[route];
         if (!cfg) return null;
         if (route === Route.patchApply && patchMode === "dose" && cfg.requiresRate) {
@@ -487,6 +497,17 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
         }
         return { config: cfg, level, value, showRateHint: false as const };
     }, [route, patchMode, patchRate, e2Dose, ester]);
+
+    const aaHintKeys = useMemo(() => {
+        if (!isAntiandrogen(ester)) return [] as string[];
+        if (ester === Ester.CPA) {
+            return ['dose.guide.cpa_hint.rec', 'dose.guide.cpa_hint.combo', 'dose.guide.cpa_hint.ultralow'];
+        }
+        if (ester === Ester.SPIRO) {
+            return ['dose.guide.spiro_hint.rec', 'dose.guide.spiro_hint.pk', 'dose.guide.spiro_hint.safety'];
+        }
+        return ['dose.guide.bica_hint.rec', 'dose.guide.bica_hint.pk', 'dose.guide.bica_hint.safety'];
+    }, [ester]);
 
     const tierKey = SL_TIER_ORDER[slTier] || "standard";
     const currentTheta = SublingualTierParams[tierKey]?.theta || 0.11;
@@ -853,20 +874,23 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                             </div>
                         )}
 
-                        {/* CPA dosage hint */}
-                        {ester === Ester.CPA && (
+                        {/* Antiandrogen dosage hint */}
+                        {aaHintKeys.length > 0 && (
                             <div className="mt-3 p-3 rounded-[var(--radius-lg)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] bg-[var(--color-m3-surface-container-low)] dark:bg-[var(--color-m3-dark-surface-container)] flex gap-3">
                                 <Info className="w-5 h-5 text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] shrink-0 mt-0.5" />
                                 <div className="space-y-1.5">
                                     <span className="text-sm font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]">{t('dose.guide.title')}</span>
                                     <ul className="space-y-1 mt-1">
-                                        {(['rec', 'combo', 'ultralow'] as const).map(key => (
+                                        {aaHintKeys.map(key => (
                                             <li key={key} className="flex items-start gap-1.5 text-xs text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] leading-relaxed">
                                                 <span className="mt-1.5 w-1 h-1 rounded-full bg-[var(--color-m3-on-surface-variant)] dark:bg-[var(--color-m3-dark-on-surface-variant)] shrink-0" />
-                                                {t(`dose.guide.cpa_hint.${key}`)}
+                                                {t(key)}
                                             </li>
                                         ))}
                                     </ul>
+                                    <p className="text-[11px] text-[var(--color-m3-on-surface-variant)] dark:text-[var(--color-m3-dark-on-surface-variant)] leading-relaxed pt-1">
+                                        {t('dose.guide.aa_model_note')}
+                                    </p>
                                 </div>
                             </div>
                         )}
