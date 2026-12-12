@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Activity, Calendar, FlaskConical, Settings as SettingsIcon, UserCircle, ShieldCheck } from 'lucide-react';
 import { useTranslation, LanguageProvider } from './contexts/LanguageContext';
 import { useDialog, DialogProvider } from './contexts/DialogContext';
@@ -95,24 +95,44 @@ const AppContent = () => {
 
 
     // --- Theme Effect ---
-    useEffect(() => {
+    // Layout effect: the glass engine samples the page in passive effects/rAF. Applying the
+    // class here (and in index.html before React starts) keeps that sample on the right theme.
+    useLayoutEffect(() => {
         localStorage.setItem('app-theme', theme);
         const root = window.document.documentElement;
+
+        // Glass surfaces sample the page colour once. Ask them to sample again, now and after
+        // the body's 300 ms colour transition, so the card takes the colour it settles on.
+        const notifyGlass = () => {
+            root.querySelectorAll<HTMLElement>('[data-glass-host]').forEach((host) => {
+                host.dispatchEvent(new Event('glass-measure'));
+            });
+        };
+        let settleTimer: number | null = null;
 
         const applyTheme = (isDark: boolean) => {
             root.classList.remove('light', 'dark');
             root.classList.add(isDark ? 'dark' : 'light');
+            notifyGlass();
+            if (settleTimer !== null) window.clearTimeout(settleTimer);
+            settleTimer = window.setTimeout(notifyGlass, 400);
         };
 
+        let stopListening = () => {};
         if (theme === 'system') {
             const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
             applyTheme(mediaQuery.matches);
             const handleChange = (e: MediaQueryListEvent) => applyTheme(e.matches);
             mediaQuery.addEventListener('change', handleChange);
-            return () => mediaQuery.removeEventListener('change', handleChange);
+            stopListening = () => mediaQuery.removeEventListener('change', handleChange);
         } else {
             applyTheme(theme === 'dark');
         }
+
+        return () => {
+            if (settleTimer !== null) window.clearTimeout(settleTimer);
+            stopListening();
+        };
     }, [theme]);
 
     const languageOptions = useMemo(() => ([

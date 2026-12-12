@@ -7,6 +7,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#ffffff">
+    <script>
+        // Apply the saved theme before React paints. Without this, the glass engine samples a
+        // light <body> on first mount and keeps that surface for the life of the card.
+        (function () {
+            try {
+                var saved = localStorage.getItem('app-theme') || 'system';
+                var dark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                var root = document.documentElement;
+                root.classList.toggle('light', !dark);
+                root.classList.toggle('dark', dark);
+            } catch (e) {
+                // localStorage may be unavailable (private mode); the app applies the theme on mount.
+            }
+        })();
+    </script>
     <link rel="apple-touch-icon" href="/pwa-192x192.png">
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
     <title>HRT Tracker</title>

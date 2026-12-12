@@ -57,7 +57,7 @@ const Home: React.FC<HomeProps> = ({
                 <div className="flex flex-col gap-4">
 
                     {/* Main Estimate Card — M3 Elevated Card */}
-                    <GlassCard live material="clear" className="relative p-5 md:p-6 flex flex-col justify-between h-full transition-all duration-500 overflow-hidden">
+                    <GlassCard key={isDarkMode ? 'glass-dark' : 'glass-light'} live material="clear" className="relative p-5 md:p-6 flex flex-col justify-between h-full transition-all duration-500 overflow-hidden">
 
                         {/* Status Header */}
                         <div className="mb-4 flex items-center justify-between">
