@@ -306,7 +306,7 @@ const ResultChart = ({ sim, events, labResults = [], calibrationFn = (_t: number
     );
 
     return (
-        <div className="bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] rounded-[var(--radius-xl)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] relative overflow-hidden flex flex-col transition-colors duration-300 shadow-[var(--shadow-m3-1)]">
+        <div className="glass-frost-soft bg-[var(--color-m3-surface-container-lowest)] dark:bg-transparent rounded-[var(--radius-xl)] border border-[var(--color-m3-outline-variant)] dark:border-white/10 relative overflow-hidden flex flex-col transition-colors duration-300 shadow-[var(--shadow-m3-1)]">
             <div className="flex flex-wrap justify-between items-center gap-2 px-4 md:px-6 py-3 md:py-4 border-b border-[var(--color-m3-outline-variant)]/50 dark:border-[var(--color-m3-dark-outline-variant)]/50">
                 <h2 className="text-sm md:text-base font-semibold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] tracking-tight flex items-center gap-2" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif' }}>
                     <Activity size={20} className="text-pink-400 md:w-5 md:h-5" />

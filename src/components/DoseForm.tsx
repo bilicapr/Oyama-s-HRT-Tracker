@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { GlassButton } from './liquid-glass/glass-button';
 import { createPortal } from 'react-dom';
 import { v4 as uuidv4 } from 'uuid';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -949,10 +950,11 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                 )}
 
                 <div className="flex gap-2 ml-auto">
-                    <button
+                    <GlassButton
+                        material="tinted"
                         onClick={handleSave}
                         disabled={isSaving}
-                        className="px-5 py-2.5 bg-[var(--color-m3-primary)] dark:bg-teal-600 text-[var(--color-m3-on-primary)] rounded-[var(--radius-full)] font-bold text-sm transition-all disabled:opacity-70 flex items-center justify-center gap-1.5 shadow-[var(--shadow-m3-1)]"
+                        className="bg-[var(--color-m3-primary)] dark:bg-teal-600 text-[var(--color-m3-on-primary)] font-bold text-sm shadow-[var(--shadow-m3-1)]"
                     >
                         {isSaving ? (
                             <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -962,7 +964,7 @@ const DoseForm: React.FC<DoseFormProps> = ({ eventToEdit, onSave, onCancel, onDe
                                 <span>{t('btn.save')}</span>
                             </>
                         )}
-                    </button>
+                    </GlassButton>
                 </div>
             </div>
         </div>

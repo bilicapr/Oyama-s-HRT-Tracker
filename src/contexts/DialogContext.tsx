@@ -1,3 +1,4 @@
+import { GlassButton } from '../components/liquid-glass/glass-button';
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { useTranslation } from './LanguageContext';
 
@@ -45,7 +46,7 @@ export const DialogProvider = ({ children }: { children: React.ReactNode }) => {
                     `}</style>
                     <div className="w-full max-w-sm">
                         <div
-                            className="bg-[var(--color-m3-surface-container-high)] dark:bg-[var(--color-m3-dark-surface-container-high)] rounded-[var(--radius-xl)] shadow-[var(--shadow-m3-3)] p-6 transform transition-all"
+                            className="glass-frost rounded-[var(--radius-xl)] shadow-[var(--shadow-m3-3)] p-6 transform transition-all"
                             style={{ animation: 'dialogScaleIn 0.2s ease-out forwards' }}
                         >
                             <h3 className="font-display text-base font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] mb-3 tracking-tight">
@@ -61,12 +62,13 @@ export const DialogProvider = ({ children }: { children: React.ReactNode }) => {
                                         {t('btn.cancel')}
                                     </button>
                                 )}
-                                <button
+                                <GlassButton
+                                    material="tinted"
                                     onClick={handleConfirm}
-                                    className="px-5 py-2.5 text-sm font-bold bg-[var(--color-m3-primary)] dark:bg-teal-600 text-[var(--color-m3-on-primary)] rounded-[var(--radius-full)] hover:shadow-[var(--shadow-m3-1)] transition-all"
+                                    className="bg-[var(--color-m3-primary)] dark:bg-teal-600 text-[var(--color-m3-on-primary)] px-5 text-sm font-bold hover:shadow-[var(--shadow-m3-1)] transition-all"
                                 >
                                     {type === 'confirm' ? t('btn.ok') : t('btn.ok')}
-                                </button>
+                                </GlassButton>
                             </div>
                         </div>
                     </div>

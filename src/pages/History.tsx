@@ -33,7 +33,7 @@ const History: React.FC<HistoryProps> = ({
     return (
         <div className="relative space-y-6 pt-6 pb-24">
             <div className="px-6 md:px-10">
-                <div className="w-full p-5 rounded-[var(--radius-xl)] bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] flex items-center justify-between shadow-[var(--shadow-m3-1)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] transition-all duration-300 m3-surface-tint">
+                <div className="glass-frost-soft w-full p-5 rounded-[var(--radius-xl)] bg-[var(--color-m3-surface-container-lowest)] dark:bg-transparent flex items-center justify-between shadow-[var(--shadow-m3-1)] border border-[var(--color-m3-outline-variant)] dark:border-white/10 transition-all duration-300">
                     <div className="flex items-center gap-4">
                         <div className="p-2.5 bg-[var(--color-m3-accent-container)] dark:bg-rose-900/20 rounded-[var(--radius-lg)] text-[var(--color-m3-accent-light)]">
                             <Activity size={24} />
@@ -84,7 +84,7 @@ const History: React.FC<HistoryProps> = ({
                 </div>
             )}
 
-            <div className="mx-6 md:mx-10 bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] rounded-[var(--radius-xl)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] overflow-hidden transition-colors duration-300">
+            <div className="glass-frost-soft mx-6 md:mx-10 bg-[var(--color-m3-surface-container-lowest)] dark:bg-transparent rounded-[var(--radius-xl)] border border-[var(--color-m3-outline-variant)] dark:border-white/10 overflow-hidden transition-colors duration-300">
                 {Object.entries(groupedEvents).map(([date, items], index) => (
                     <div key={date} className={`${index !== 0 ? 'border-t border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)]' : ''}`}>
                         <div className="sticky top-0 bg-[var(--color-m3-surface-container-low)]/95 dark:bg-[var(--color-m3-dark-surface-container)]/95 backdrop-blur-sm py-3 px-6 z-10 flex items-center gap-2 border-b border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] transition-colors">

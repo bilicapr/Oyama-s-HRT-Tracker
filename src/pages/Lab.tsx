@@ -35,7 +35,7 @@ const Lab: React.FC<LabProps> = ({
     return (
         <div className="relative space-y-6 pt-6 pb-24">
             <div className="px-6 md:px-10">
-                <div className="w-full p-3.5 rounded-[var(--radius-xl)] bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] flex items-center justify-between border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] shadow-[var(--shadow-m3-1)] transition-all duration-300 m3-surface-tint">
+                <div className="glass-frost-soft w-full p-3.5 rounded-[var(--radius-xl)] bg-[var(--color-m3-surface-container-lowest)] dark:bg-transparent flex items-center justify-between border border-[var(--color-m3-outline-variant)] dark:border-white/10 shadow-[var(--shadow-m3-1)] transition-all duration-300">
                     <h2 className="font-display text-base font-bold text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] tracking-tight flex items-center gap-2.5">
                         <div className="p-1.5 bg-[var(--color-m3-primary-container)] dark:bg-teal-900/20 rounded-[var(--radius-md)]">
                             <FlaskConical size={18} className="text-[var(--color-m3-primary)] dark:text-teal-400" />

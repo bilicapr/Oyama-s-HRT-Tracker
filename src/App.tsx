@@ -23,6 +23,8 @@ import AuthModal from './components/AuthModal';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ReloadPrompt from './components/ReloadPrompt';
 import Ripple from './components/Ripple';
+import FishSchool from './components/FishSchool';
+import { GlassStyles } from './components/liquid-glass/glass-layer';
 
 
 
@@ -257,7 +259,9 @@ const AppContent = () => {
 
 
     return (
-        <div className="h-screen w-full bg-[var(--color-m3-surface)] dark:bg-[var(--color-m3-dark-surface)] flex flex-col md:flex-row font-sans text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] select-none overflow-hidden transition-colors duration-300">
+        <div className="relative h-screen w-full bg-[var(--color-m3-surface)] dark:bg-[var(--color-m3-dark-surface)] flex flex-col md:flex-row font-sans text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] select-none overflow-hidden transition-colors duration-300">
+            <FishSchool />
+            <GlassStyles />
             <Sidebar
                 navItems={navItems}
                 currentView={currentView}
@@ -266,7 +270,7 @@ const AppContent = () => {
                 lang={lang}
                 t={t}
             />
-            <div className="flex-1 flex flex-col overflow-hidden w-full bg-[var(--color-m3-surface-dim)] dark:bg-[var(--color-m3-dark-surface)] relative transition-colors duration-300">
+            <div className="relative z-10 flex-1 flex flex-col overflow-hidden w-full bg-[var(--color-m3-surface-dim)] dark:bg-transparent transition-colors duration-300">
 
                 <div
                     ref={mainScrollRef}
@@ -366,7 +370,7 @@ const AppContent = () => {
 
                 {/* Bottom Navigation - M3 Navigation Bar */}
                 <nav className="fixed bottom-0 left-0 right-0 px-4 pb-4 pt-2 bg-transparent z-40 safe-area-pb md:hidden pointer-events-none">
-                    <div className="w-full pointer-events-auto bg-[var(--color-m3-surface-container-lowest)]/85 dark:bg-[var(--color-m3-dark-surface-container)]/85 backdrop-blur-2xl backdrop-saturate-150 border border-[var(--color-m3-outline-variant)]/30 dark:border-[var(--color-m3-dark-outline-variant)]/30 shadow-[var(--shadow-m3-3)] rounded-[var(--radius-xl)] px-1 py-1.5 flex items-center justify-around gap-0.5 transition-all duration-300">
+                    <div className="glass-frost w-full pointer-events-auto bg-[var(--color-m3-surface-container-lowest)]/85 dark:bg-transparent border border-[var(--color-m3-outline-variant)]/30 dark:border-white/10 shadow-[var(--shadow-m3-3)] rounded-[var(--radius-xl)] px-1 py-1.5 flex items-center justify-around gap-0.5 transition-all duration-300">
                         {navItems.filter(item => item.id !== 'admin').map(({ id, icon: Icon, label }) => {
                             const isActive = currentView === id;
                             return (

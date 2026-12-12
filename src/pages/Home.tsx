@@ -3,6 +3,7 @@ import { Info } from 'lucide-react';
 import { DoseEvent, SimulationResult, LabResult, Ester, ANTIANDROGEN_ESTERS, getAntiandrogenInfo } from '../../logic';
 import ResultChart from '../components/ResultChart';
 import EstimateInfoModal from '../components/EstimateInfoModal';
+import { GlassCard } from '../components/liquid-glass/glass-card';
 
 interface HomeProps {
     t: (key: string) => string;
@@ -56,7 +57,7 @@ const Home: React.FC<HomeProps> = ({
                 <div className="flex flex-col gap-4">
 
                     {/* Main Estimate Card — M3 Elevated Card */}
-                    <div className="bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] rounded-[var(--radius-xl)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] p-5 md:p-6 flex flex-col justify-between h-full transition-all duration-500 overflow-hidden m3-surface-tint">
+                    <GlassCard live material="clear" className="relative p-5 md:p-6 flex flex-col justify-between h-full transition-all duration-500 overflow-hidden">
 
                         {/* Status Header */}
                         <div className="mb-4 flex items-center justify-between">
@@ -129,7 +130,7 @@ const Home: React.FC<HomeProps> = ({
                                 );
                             })}
                         </div>
-                    </div>
+                    </GlassCard>
                 </div>
             </header>
 

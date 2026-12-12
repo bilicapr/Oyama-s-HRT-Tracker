@@ -29,5 +29,14 @@ src-tauri/target/release
 .wrangler
 .dev.vars
 
+# Local research & build scratch
+.npm-cache/
+.research/
+.tmp-esbuild/
+
+# Local preview artifacts
+.chrome-profile*/
+shot-*.png
+
 # Test Data
 test_data_*.json

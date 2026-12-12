@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { GlassButton } from './liquid-glass/glass-button';
 import { useTranslation } from '../contexts/LanguageContext';
 import { LabResult } from '../../logic';
 import { Calendar, Activity, Check, Trash2, X } from 'lucide-react';
@@ -108,6 +109,7 @@ const LabResultForm: React.FC<LabResultFormProps> = ({ resultToEdit, onSave, onC
                     <DateTimePicker
                         isOpen={isDatePickerOpen}
                         onClose={() => setIsDatePickerOpen(false)}
+                        title={t('lab.date')}
                         initialDate={date && time ? new Date(`${date}T${time}`) : new Date()}
                         onConfirm={(d) => {
                             const year = d.getFullYear();
@@ -169,14 +171,15 @@ const LabResultForm: React.FC<LabResultFormProps> = ({ resultToEdit, onSave, onC
                 )}
 
                 <div className="flex gap-2 ml-auto">
-                    <button
+                    <GlassButton
+                        material="tinted"
                         onClick={handleSave}
                         disabled={!value || !date || !time}
-                        className="px-6 py-3.5 bg-[var(--color-m3-primary)] dark:bg-teal-600 text-[var(--color-m3-on-primary)] rounded-[var(--radius-full)] font-bold text-base transition-all disabled:opacity-70 flex items-center justify-center gap-1.5 shadow-[var(--shadow-m3-1)]"
+                        className="bg-[var(--color-m3-primary)] dark:bg-teal-600 text-[var(--color-m3-on-primary)] font-bold text-base shadow-[var(--shadow-m3-1)]"
                     >
                         <Check size={18} />
                         <span>{t('btn.save')}</span>
-                    </button>
+                    </GlassButton>
                 </div>
             </div>
         </div>

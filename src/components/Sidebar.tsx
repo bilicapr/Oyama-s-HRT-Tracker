@@ -28,7 +28,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     t
 }) => {
     return (
-        <nav className="hidden md:flex flex-col w-[280px] h-full bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-dim)] border-e border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)] shrink-0 transition-colors duration-300">
+        <nav className="relative z-10 hidden md:flex flex-col w-[280px] h-full glass-frost-soft bg-[var(--color-m3-surface-container-lowest)] dark:bg-transparent border-e border-[var(--color-m3-outline-variant)] dark:border-white/10 shrink-0 transition-colors duration-300">
             {/* Logo Area */}
             <div className="px-7 py-8">
                 <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)] leading-none">
