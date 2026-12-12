@@ -4,6 +4,7 @@ import { DoseEvent, Route, Ester, Protocol, HRTMode, getToE2Factor, isAntiandrog
 import { formatTime, getRouteIcon } from '../utils/helpers';
 import { ProtocolReview, patchRate } from '../components/ProtocolForm';
 import DoseForm from '../components/DoseForm';
+import { GlassSelect } from '../components/liquid-glass/glass-select';
 import { DoseTemplate } from '../components/DoseFormModal';
 
 interface HistoryProps {
@@ -76,18 +77,20 @@ const History: React.FC<HistoryProps> = ({
 
             {protocols.length > 0 && (
                 <section className="mx-6 md:mx-10 space-y-3 text-[var(--color-m3-on-surface)] dark:text-[var(--color-m3-dark-on-surface)]">
-                    <label className="flex items-center gap-2 text-sm font-bold">
-                        <Bookmark size={16} className="shrink-0 text-[var(--color-m3-primary)] dark:text-teal-400" />
-                        <span>{t('protocol.use')}</span>
-                        <select
-                            className="min-w-0 flex-1 rounded-[var(--radius-md)] p-3 bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)]"
-                            value={review?.id ?? ''}
-                            onChange={event => setReviewId(event.target.value || null)}
-                        >
-                            <option value="">{t('protocol.title')}</option>
-                            {protocols.map(p => <option key={p.id} value={p.id}>{p.name} ({p.items.length})</option>)}
-                        </select>
-                    </label>
+                    <GlassSelect
+                        className="w-full! min-w-0 sm:flex-row sm:items-center sm:gap-3 [&_button]:min-w-0 sm:[&_button]:flex-1 [&_button>span]:truncate"
+                        label={
+                            <span className="flex items-center gap-2 font-bold">
+                                <Bookmark aria-hidden="true" size={16} className="shrink-0 text-[var(--color-m3-primary)] dark:text-teal-400" />
+                                {t('protocol.use')}
+                            </span>
+                        }
+                        placeholder={t('protocol.title')}
+                        options={protocols.map(p => ({ value: p.id, label: `${p.name} (${p.items.length})` }))}
+                        value={review?.id ?? null}
+                        onValueChange={setReviewId}
+                        tempo="quick"
+                    />
                     {review && (
                         <div className="rounded-[var(--radius-xl)] p-4 bg-[var(--color-m3-surface-container-lowest)] dark:bg-[var(--color-m3-dark-surface-container)] border border-[var(--color-m3-outline-variant)] dark:border-[var(--color-m3-dark-outline-variant)]">
                             <h3 className="text-sm font-bold break-words">{review.name}</h3>
