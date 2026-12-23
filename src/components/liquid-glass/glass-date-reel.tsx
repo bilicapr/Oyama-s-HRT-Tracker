@@ -31,7 +31,7 @@
 
 import { DateInput, DateInputSegment, createDateInputController, type DateInputSegmentData } from '@ui-sdk/react/date-input'
 import { TimeInput, TimeInputSegment, createTimeInputController } from '@ui-sdk/react/time-input'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent, type Ref } from 'react'
 
 import { rubberBand, stepSpring, type Spring } from './engine'
 
@@ -39,7 +39,13 @@ export type GlassDateReelMode = 'datetime' | 'date' | 'time'
 
 type DateInputProps = ComponentProps<typeof DateInput>
 
+export type GlassDateReelHandle = {
+  /** Read the selection on confirmation, including turns that are still animating. */
+  getPendingValue: () => string | undefined
+}
+
 export type GlassDateReelProps = {
+  ref?: Ref<GlassDateReelHandle>
   /** Which reels: date and time (default), the date alone, or the time alone. */
   mode?: GlassDateReelMode
   /** The value, as UI SDK's Date Input takes it: `"2026-12-10T09:00"`, `"2026-12-10"` or `"09:00"`. Pass it to control the picker. */
@@ -198,7 +204,8 @@ class Reels {
   raf = 0
   last = 0
   reduced = false
-  commit: (type: Type, value: number) => void = () => {}
+  changes: Partial<Record<Type, number>> = {}
+  commit: (changes: Partial<Record<Type, number>>) => void = () => {}
   /** When a key last went down in a reel: a value that changes just after it is the key's. */
   keyAt = -Infinity
 
@@ -222,7 +229,19 @@ class Reels {
       if (this.step(reel, dt)) moving = true
       this.draw(reel)
     }
+    // Columns landing in the same frame must share a single update to the controlled value.
+    if (Object.keys(this.changes).length) {
+      this.commit(this.changes)
+      this.changes = {}
+    }
     if (moving) this.wake()
+  }
+
+  selection(reel: Reel) {
+    if (reel.motion === 'wheel') return this.land(reel, reel.wheelTarget)
+    // Stop an ongoing flick at the visible row. Taps already have an explicit destination.
+    if (reel.motion === 'glide' || reel.motion === 'drag') return this.land(reel, reel.pos)
+    return reel.target
   }
 
   /** Sends a reel to an entry on the spring, from where it is and as fast as it goes. */
@@ -250,6 +269,7 @@ class Reels {
       return true
     }
     if (this.reduced) {
+      if (reel.motion === 'wheel') reel.target = this.selection(reel)
       reel.pos = reel.target
       return this.rest(reel)
     }
@@ -276,7 +296,7 @@ class Reels {
     }
     const moving = stepSpring(reel.spring, reel.target, reel.pace, dt)
     reel.pos = reel.spring.x
-    return moving || !this.rest(reel)
+    return moving || this.rest(reel)
   }
 
   /** The reel has landed: keep its position small, and hand UI SDK the entry if the user turned it there. */
@@ -295,7 +315,7 @@ class Reels {
       const value = valueAt(spec, reel.target)
       if (value !== reel.value) {
         reel.value = value
-        this.commit(spec.type, value)
+        this.changes[spec.type] = value
       }
     }
     return false
@@ -364,6 +384,7 @@ function specOf(segment: DateInputSegmentData, locale: string | undefined, step:
 }
 
 export function GlassDateReel({
+  ref,
   mode = 'datetime',
   value,
   defaultValue,
@@ -395,10 +416,21 @@ export function GlassDateReel({
   const root = useRef<HTMLDivElement>(null)
   const [introState, setIntro] = useState<'wait' | 'play' | 'done'>(intro ? 'wait' : 'done')
 
-  reels.commit = (type, v) => {
-    const next = compose(segmentsRef.current, mode, { [type]: v })
-    ctl.setValue(next)
+  reels.commit = (changes) => {
+    ctl.setValue(compose(segmentsRef.current, mode, changes))
   }
+
+  useImperativeHandle(ref, () => ({
+    getPendingValue() {
+      const pending: Partial<Record<Type, number>> = {}
+      for (const reel of reels.reels.values()) {
+        if (reel.commit || reel.motion === 'drag') {
+          pending[reel.spec.type] = valueAt(reel.spec, reels.selection(reel))
+        }
+      }
+      return Object.keys(pending).length ? compose(segmentsRef.current, mode, pending) : undefined
+    },
+  }), [mode, reels])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -512,6 +544,8 @@ function ReelRow({
     for (const s of editable) {
       const reel = reels.reels.get(s.type)
       if (!reel || s.value === null) continue
+      // A render caused by another column still carries this column's previous value.
+      if (reel.commit && s.value === reel.value) continue
       // A value past a reel that ends (a year typed outside its wheel) holds the reel at its end.
       const want = reel.spec.cyclic ? index(reel.spec, s.value) : Math.max(0, Math.min(reel.spec.count - 1, index(reel.spec, s.value)))
       const current = reel.spec.cyclic ? mod(reel.target, reel.spec.count) : reel.target

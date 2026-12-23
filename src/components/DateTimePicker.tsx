@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useEscape } from '../hooks/useEscape';
-import { GlassDateReel } from './liquid-glass/glass-date-reel';
+import { GlassDateReel, type GlassDateReelHandle } from './liquid-glass/glass-date-reel';
 
 interface DateTimePickerProps {
     isOpen: boolean;
@@ -58,6 +58,7 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
     useEscape(onClose, isOpen);
     const [value, setValue] = useState(() => toPickerValue(initialDate ? new Date(initialDate) : new Date(), mode));
     const containerRef = useRef<HTMLDivElement>(null);
+    const reelRef = useRef<GlassDateReelHandle>(null);
     const anchorRef = useRef<HTMLDivElement>(null);
     const [positionStyle, setPositionStyle] = useState<React.CSSProperties>({});
     const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
@@ -121,7 +122,8 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
 
     const commit = () => {
         const fallback = initialDate ? new Date(initialDate) : new Date();
-        onConfirm(fromPickerValue(value, mode, fallback));
+        const selection = reelRef.current?.getPendingValue() ?? value;
+        onConfirm(fromPickerValue(selection, mode, fallback));
     };
 
     return (
@@ -159,6 +161,7 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
 
                         <div className="px-3 pb-1 pt-1">
                             <GlassDateReel
+                                ref={reelRef}
                                 mode={mode}
                                 value={value}
                                 onValueChange={(next) => {
